@@ -153,16 +153,25 @@ Establish your own before judging any change. Known-good values at
 
 Measured on this box at `46cfd20`: **48 failed, 2119 passed, 21 skipped** in
 25 minutes — not 6 failures. Do not take that as rot, and do not take it as
-acceptable either: **32 of the 48 were one real portability bug** (see §3.1),
-now fixed. After the fixes in this branch the expected Windows baseline is
-**~14 failed / ~2153 passed**, and the residue is environmental:
+acceptable either: **32 of the 48 were one real portability bug** (see §3.1).
 
-| Residual failure | Cause |
+**Windows baseline after the fixes on this branch: 14 failed, 2153 passed,
+21 skipped** (22m54s). Measured, not projected. The residue, all of it
+environmental or flaky:
+
+| Residual failure(s) | Cause |
 |---|---|
-| `test_folder_graph_storage::test_normalize_resolves_symlinks` | `OSError [WinError 1314]` — creating a symlink needs Administrator or Developer Mode. Enable Developer Mode or expect it to fail. |
-| `test_vault_watch::test_external_write_gets_indexed_and_published` | watchdog debounce timing |
+| `test_builtin_embedder` ×3 | fastembed/ONNX model not downloadable under the proxy |
+| `test_browser_tool` ×2 | needs a real Chrome on the CDP port |
+| `test_folder_graph_storage::test_normalize_resolves_symlinks` | `OSError [WinError 1314]` — `os.symlink` needs Administrator or Developer Mode. Enable Developer Mode or expect it to fail. |
 | `test_sandbox::test_run_sandbox_numpy_available` | `numpy` ships in the `ocr` extra only |
-| skills venv warnings (`WinError 2`) | `registry.py:324` cannot find a Python to build seeded skill venvs; noisy but not a failure |
+| `test_pairing::test_middleware_accepts_rotated_token_without_restart` | **flaky, not broken.** Passes 3/3 in isolation. The middleware reloads `~/.nexus/client_token` on an **mtime check**, and filesystem timestamp granularity plus suite load means a rotate inside one tick is missed. Re-run it alone before believing it. |
+| `test_vault_watch::test_external_write_gets_indexed_and_published` | watchdog debounce timing |
+| `test_capability_probe`, `test_heartbeat_bootstrap`, `test_site_credentials`, `test_telegram::test_vf_callback_sends_document`, `test_trigger_tool::test_trigger_info_lists_triggers` | one each; not yet triaged |
+| skills venv warnings (`WinError 2`) | `registry.py:324` cannot find a Python to build seeded skill venvs; noisy, not a failure |
+
+Rule of thumb: a failure that disappears when you run its file alone is load
+or timing, not your change. `test_pairing` is the known instance.
 
 Run the suite **before** your first change and diff against your own number.
 25 minutes is long enough that it is worth scoping to the affected files while
@@ -188,6 +197,23 @@ This was never a test artifact: vault paths are forward-slash by convention
 (CLAUDE.md's `vault://path` rule), so on Windows the product was emitting paths
 its own tools could not resolve. All thirteen now use `.as_posix()`, which is
 identical to `str()` on POSIX and therefore a no-op off Windows.
+
+### 3.1a Do not make the probes check *actually* byte-identical
+
+`test_probes_sync_with_extension` says "byte-for-byte", but it compares
+`PROBES_JS` against `ext.read_text(encoding="utf-8")` — **text mode, so
+newlines are normalized**. That is deliberate and must stay:
+
+```
+core.autocrlf = true, and there is no .gitattributes
+chrome/probes.js in the working tree: 519 CRLF, 0 bare LF
+```
+
+Python normalizes CRLF to `\n` both when tokenizing the `probes.py` source
+literal and when reading the `.js` in text mode, so the two agree. Switching to
+`read_bytes()` to honour the "byte-for-byte" wording would compare CRLF against
+LF and **fail on every Windows checkout**. Fix the wording, not the comparison,
+if it bothers you.
 
 **If you add a path-to-string conversion, use `.as_posix()`.** A grep guard is
 worth adding to CI:
