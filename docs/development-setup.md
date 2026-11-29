@@ -68,25 +68,72 @@ so "curl works, uv doesn't" is expected and not a clue that uv is broken.
 
 `UV_NATIVE_TLS=1` / `UV_SYSTEM_CERTS=1` do **not** fix it.
 
-**Fix.** Concatenate the corporate bundle with a public root bundle and point
-`SSL_CERT_FILE` at the result:
+**Fix.** Build a bundle holding *both* root sets and point `SSL_CERT_FILE` at
+it. **Extract the certificate blocks — do not plain `cat`.** A raw
+concatenation of these two files produces something `uv` accepts but Python's
+`ssl` rejects with `ssl.SSLError: [X509] PEM lib`, which then fails test
+collection in `test_tunnel_manager` and `test_ollama_glm_live` (httpx reads
+`SSL_CERT_FILE` at client construction). Stray non-PEM text and CRLF line
+endings are the cause.
 
 ```bash
-mkdir -p /tmp/certs
-cat "C:/Users/Public/Documents/.certificates/RSA_Bundled_Certs.pem" \
-    /mingw64/etc/ssl/certs/ca-bundle.crt > /tmp/certs/combined.pem
-grep -c "BEGIN CERT" /tmp/certs/combined.pem    # expect ~134
+mkdir -p /tmp/certs && cd /tmp/certs
+awk '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/' \
+    "C:/Users/Public/Documents/.certificates/RSA_Bundled_Certs.pem" > c1.pem
+awk '/-----BEGIN CERTIFICATE-----/,/-----END CERTIFICATE-----/' \
+    /mingw64/etc/ssl/certs/ca-bundle.crt > c2.pem
+cat c1.pem c2.pem | sed 's/\r$//' > combined.pem
 
-cd agent
-SSL_CERT_FILE='C:\Temp\certs\combined.pem' uv sync
+grep -c "BEGIN CERT" combined.pem                  # expect ~134
+python -c "import ssl; print(len(ssl.create_default_context(
+    cafile=r'C:\Temp\certs\combined.pem').get_ca_certs()), 'certs')"   # ~129
 ```
 
-Export `SSL_CERT_FILE` in your shell profile to make it stick. Note `uv` wants a
-**Windows** path even under git-bash.
+Verify with that second command before using it — if it raises, the bundle is
+malformed and you will lose time to unrelated-looking test errors.
 
-The same asymmetry is the likely cause of the blocked npm registry reported in
-earlier handover notes — try `npm config set cafile` with the combined bundle
-before concluding `npm install` is impossible.
+Then:
+
+```bash
+cd agent
+SSL_CERT_FILE='C:\Temp\certs\combined.pem' uv sync --extra dev
+SSL_CERT_FILE='C:\Temp\certs\combined.pem' uv run --no-sync pytest --ignore=tests/live -q
+```
+
+Three things to know:
+
+- `uv` wants a **Windows** path even under git-bash.
+- `uv run` **re-resolves on every invocation**, so it needs the bundle too, not
+  just `uv sync`. Pass `--no-sync` to skip the network once the venv is built —
+  faster and it keeps the proxy out of the loop.
+- Plain `uv sync` installs only the main dependencies. **`pytest` lives in the
+  `dev` extra**, so `uv sync` alone leaves you with
+  `error: Failed to spawn: pytest`. Use `--extra dev`.
+
+Export `SSL_CERT_FILE` in your shell profile to make it stick.
+
+### npm is blocked by policy, not by certificates
+
+Earlier handover notes recorded the npm registry as "blocked by a corporate
+proxy", implying the same TLS cause. It is **not** the same problem, and the
+cert fix does not help. Measured:
+
+```bash
+npm config set cafile "C:\Temp\certs\combined.pem"
+npm ping          # npm notice PONG 828ms   <- registry metadata is fine
+npm install       # npm error code E403
+                  # npm error 403 DevMediaBlock - GET .../zwitch-2.0.4.tgz
+```
+
+Registry *metadata* resolves; package *tarballs* are refused by a corporate
+security policy (`DevMediaBlock`). That is a deliberate control — do not try to
+route around it with alternate registries or mirrors.
+
+**Consequence: `npm run build` cannot run on a machine with this policy, so UI
+changes cannot be verified there.** `npm run build` (tsc) is the *only* gate on
+`ui/`'s 97.5k LOC — there is no lint or test script — so UI work must be done
+on a machine with npm access, or the policy must be lifted for this repo.
+Backend work is unaffected.
 
 ---
 
@@ -158,6 +205,37 @@ Every sibling import on the surrounding lines pulls in both the spec *and* the
 handler — e.g. `HEARTBEAT_MANAGE_TOOL, handle_heartbeat_manage_tool` on `:122`,
 and `TEAM_PACKAGE_TOOL, handle_team_package` on `:131`. The trigger import is
 the lone exception, so this is an oversight, not a design.
+
+### Proving it
+
+The imports are **function-local** (inside `build_tool_registry`), so checking
+module globals proves nothing — none of the handlers are there, working or not.
+The real distinction is the scope the nested wrapper compiles to: an imported
+handler becomes a **closure free variable** (`co_freevars`); a missing one
+compiles to a **global lookup** (`co_names`) and fails at call time.
+
+```bash
+uv run python -c "
+import types
+from nexus.agent._loom_bridge import registry as r
+nested = {c.co_name: c for c in r.build_tool_registry.__code__.co_consts
+          if isinstance(c, types.CodeType)}
+for w in ('_trigger_info','_team_package','_manage_heartbeat'):
+    c = nested[w]
+    print(w,
+          'global:', [n for n in c.co_names if n.startswith('handle')],
+          'closure:', [n for n in c.co_freevars if n.startswith('handle')])
+"
+```
+
+```
+_trigger_info     global: ['handle_trigger_info'] closure: []
+_team_package     global: []                      closure: ['handle_team_package']
+_manage_heartbeat global: []                      closure: ['handle_heartbeat_manage_tool']
+```
+
+Worth keeping as a technique: it catches any tool whose handler was never
+wired, without needing to construct a full registry or call the tool.
 
 `tests/test_trigger_tool.py` exercises the handlers **directly**, which is
 exactly why the suite is green while the registered path is dead — a unit-test

@@ -7,6 +7,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getErDiagram } from "../../api/datatable";
+import "./DatabaseSchemaView.css";
 
 interface Props {
   folder: string;
