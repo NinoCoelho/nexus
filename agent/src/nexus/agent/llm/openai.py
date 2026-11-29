@@ -12,6 +12,11 @@ from loom.types import ToolSpec, Usage
 
 from ._payload import prepare_messages, resolve_model
 from .auth import AuthStrategy
+from .max_output import (
+    clamp_with_learned,
+    parse_rejected_max_tokens,
+    remember_learned_cap,
+)
 from .types import (
     ChatMessage,
     ChatResponse,
@@ -319,6 +324,9 @@ class OpenAIProvider(LLMProvider):
         extra_payload: dict[str, Any] | None = None,
     ) -> ChatResponse:
         resolved_model = resolve_model(model, self._model)
+        # Apply any ceiling this process has already been taught (see
+        # llm/max_output.py) so a learned cap repeats zero extra requests.
+        max_tokens = clamp_with_learned(resolved_model, max_tokens)
         prepared = await prepare_messages(resolved_model, messages)
         payload = self._build_payload(
             resolved_model, prepared, max_tokens, tools, extra_payload=extra_payload,
@@ -354,7 +362,42 @@ class OpenAIProvider(LLMProvider):
                 status_code=resp.status_code,
                 body=body,
             )
-            if _image_rejected(err):
+            # Output-cap fallback: a strict server can reject the computed
+            # max_tokens as larger than the model allows, and its body states
+            # the real ceiling ("supports at most 8192"). Learn it, retry once
+            # clamped; later calls skip the round-trip via the learned cache.
+            stated = parse_rejected_max_tokens(resp.status_code, resp.text)
+            if (
+                stated is not None
+                and max_tokens
+                and int(max_tokens) > stated
+            ):
+                remember_learned_cap(resolved_model, stated)
+                log.warning(
+                    "openai.chat: %s rejected max_tokens=%s — retrying with "
+                    "server-stated cap %s",
+                    resolved_model, max_tokens, stated,
+                )
+                payload = self._build_payload(
+                    resolved_model, prepared, stated, tools,
+                    extra_payload=extra_payload,
+                )
+                try:
+                    resp = await self._client.post(
+                        f"{self._base_url}/chat/completions",
+                        json=payload,
+                        headers={**self._base_headers,
+                                 **(await self._auth.headers())},
+                    )
+                except httpx.HTTPError as exc:
+                    raise LLMTransportError(str(exc)) from exc
+                if resp.status_code >= 400:
+                    raise LLMTransportError(
+                        f"HTTP {resp.status_code}: {resp.text[:400]}",
+                        status_code=resp.status_code,
+                        body=body,
+                    )
+            elif _image_rejected(err):
                 log.warning(
                     "openai.chat: %s rejected image input — retrying "
                     "without images",
@@ -397,12 +440,30 @@ class OpenAIProvider(LLMProvider):
         max_tokens: int | None = None,
     ) -> AsyncIterator[StreamEvent]:
         resolved_model = resolve_model(model, self._model)
+        max_tokens = clamp_with_learned(resolved_model, max_tokens)
         try:
             async for ev in self._chat_stream_impl(
                 messages, tools=tools, model=model, max_tokens=max_tokens,
             ):
                 yield ev
         except LLMTransportError as exc:
+            # Output-cap fallback (see chat()): learn the server's ceiling
+            # from the rejection body and retry once clamped.
+            stated = parse_rejected_max_tokens(
+                getattr(exc, "status_code", None), str(exc)
+            )
+            if stated is not None and max_tokens and int(max_tokens) > stated:
+                remember_learned_cap(resolved_model, stated)
+                log.warning(
+                    "openai.chat_stream: %s rejected max_tokens=%s — retrying "
+                    "with server-stated cap %s",
+                    resolved_model, max_tokens, stated,
+                )
+                async for ev in self._chat_stream_impl(
+                    messages, tools=tools, model=model, max_tokens=stated,
+                ):
+                    yield ev
+                return
             if not _image_rejected(exc):
                 raise
             # Vision fallback (see chat()): retry once without images.

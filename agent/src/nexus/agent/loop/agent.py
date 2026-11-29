@@ -30,10 +30,63 @@ from .helpers import (
     _to_loom_message,
     tool_result_fields,
 )
-from .overflow import _DEFAULT_FALLBACK_WINDOW, check_overflow, known_context_window
+from .overflow import (
+    _DEFAULT_FALLBACK_WINDOW,
+    check_overflow,
+    known_context_window,
+    resolved_output_cap,
+)
 from .reasoning import ReasoningTracker
 from .retry import RetryManager
 from .stream_translator import StreamTranslator
+
+# Injected user message that drives an auto-continue round. Matches
+# `_CONTINUE_INSTRUCTION` exactly; `_stitch_continuations` drops it from the
+# transcript before persistence so the synthetic marker never reaches history.
+_CONTINUE_INSTRUCTION = (
+    "Continue your previous response exactly from where it stopped. "
+    "Do not repeat any earlier text and do not add preamble or commentary — "
+    "resume mid-sentence if that is where it stopped."
+)
+
+
+def _stitch_continuations(working: list[lt.ChatMessage]) -> None:
+    """Fold auto-continue rounds into one clean transcript, in place.
+
+    Continuation rounds leave ``[assistant(part1), user(marker),
+    assistant(part2), …]`` in the working set. History wants the semantic
+    truth — one assistant message — because some providers reject consecutive
+    same-role messages and the marker would otherwise surface as a bubble.
+    Drops the marker and merges assistant runs (text concatenated; tool calls
+    and reasoning kept from the later round, which is the one that produced
+    them).
+    """
+    merged: list[lt.ChatMessage] = []
+    for msg in working:
+        if msg.role == lt.Role.USER and msg.content == _CONTINUE_INSTRUCTION:
+            continue
+        prev = merged[-1] if merged else None
+        if (
+            prev is not None
+            and prev.role == lt.Role.ASSISTANT
+            and msg.role == lt.Role.ASSISTANT
+        ):
+            text = "".join(x for x in (prev.content, msg.content) if x) or None
+            rc = (
+                getattr(msg, "_reasoning_content", None)
+                or getattr(prev, "_reasoning_content", None)
+            )
+            out = lt.ChatMessage(
+                role=lt.Role.ASSISTANT,
+                content=text,
+                tool_calls=msg.tool_calls or prev.tool_calls,
+            )
+            if rc:
+                out._reasoning_content = rc  # type: ignore[attr-defined]
+            merged[-1] = out
+            continue
+        merged.append(msg)
+    working[:] = merged
 
 if TYPE_CHECKING:
     from loom.home import AgentHome
@@ -247,6 +300,8 @@ class _StreamTurnState:
     # Drains queued user messages at tool-batch boundaries for mid-turn
     # injection (queue-then-inject). Items are ``{"qid": str, "text": str}``.
     drain_pending_inputs: Callable[[], list[dict[str, str]]] | None = None
+    # Auto-continue rounds consumed this turn (stop_reason=length recovery).
+    auto_continue_used: int = 0
 
 
 class Agent:
@@ -1434,16 +1489,26 @@ class Agent:
         reply_text = st.tr.full_text
         stop_reason = ev.get("stop_reason")
         if stop_reason == "length":
+            cap = resolved_output_cap(self._nexus_cfg, st.model_id)
             log.warning(
-                "turn ended truncated (model=%s, stop_reason=length, reply_len=%d)",
-                model_used, len(reply_text),
+                "turn ended truncated (model=%s, stop_reason=length, reply_len=%d, "
+                "output_cap=%s, auto_continue=%d)",
+                model_used, len(reply_text), cap or "provider-default",
+                st.auto_continue_used,
             )
+            # Recovery first: resume the model invisibly and stitch the text.
+            # Only when the auto-continue budget is exhausted (or the
+            # truncation is mid-tool-call, which can't be safely resumed) does
+            # the banner reach the user.
+            if self._maybe_auto_continue(st):
+                return
             yield {
                 "type": "error",
-                "detail": "Response was truncated — the model hit its output limit.",
+                "detail": "The response got longer than the model can write in one go.",
                 "reason": "length",
                 "retryable": True,
                 "status_code": None,
+                "output_cap": cap or None,
             }
         elif not reply_text and stop_reason not in ("tool_use",) and not st._saw_loom_error:
             usage_in = ev.get("input_tokens") or 0
@@ -1486,6 +1551,12 @@ class Agent:
         if not st.tr.materialised_for_iter:
             st.reasoning.capture(st.adapter)
 
+        # Auto-continue rounds are a transport detail — fold them into one
+        # assistant message before anything downstream (calibration estimate,
+        # persistence, next-turn history) sees the synthetic marker.
+        if st.auto_continue_used:
+            _stitch_continuations(st.tr.working_messages)
+
         # Close the estimator loop: the provider just told us the real input
         # size for this turn. Feed it back so the next turn's soft-compact
         # decision is corrected for this model's actual tokenization instead
@@ -1518,6 +1589,42 @@ class Agent:
                 "cache_write_tokens": ev.get("cache_write_tokens", 0),
             },
         }
+
+    def _auto_continue_budget(self) -> int:
+        """``[agent].auto_continue_max`` — rounds of silent truncation
+        recovery. Read per turn so config edits apply without a restart."""
+        agent_cfg = getattr(self._nexus_cfg, "agent", None)
+        try:
+            return int(getattr(agent_cfg, "auto_continue_max", 2) or 0)
+        except (TypeError, ValueError):
+            return 2
+
+    def _maybe_auto_continue(self, st: _StreamTurnState) -> bool:
+        """Resume the model after an output-cap truncation, invisibly.
+
+        Appends the partial reply plus a synthetic continuation message to the
+        working set and restarts the loom stream on the mid-turn rails (same
+        mechanism as queued-message injection). Deltas keep flowing into the
+        same reply; ``_stitch_continuations`` folds the rounds into one clean
+        transcript when the turn finally settles. False when the feature is
+        off, the budget is spent, or the truncation is mid-tool-call — a cut
+        JSON argument can't be safely resumed, so that case still surfaces.
+        """
+        budget = self._auto_continue_budget()
+        if budget <= 0 or st.auto_continue_used >= budget:
+            return False
+        # A tool call cut mid-JSON would replay as broken arguments; and an
+        # empty reply has nothing to continue from (the empty_response path
+        # owns that case).
+        if st.tr.pending_tcs or not st.tr.full_text.strip():
+            return False
+        st.tr.materialise_assistant_if_needed()
+        st.tr.working_messages.append(
+            lt.ChatMessage(role=lt.Role.USER, content=_CONTINUE_INSTRUCTION)
+        )
+        st.auto_continue_used += 1
+        self._restart_loom_stream(st)
+        return True
 
     async def continue_after_hitl(
         self,

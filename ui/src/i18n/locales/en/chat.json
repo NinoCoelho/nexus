@@ -56,7 +56,7 @@
     "emptyResponse": "The model returned an empty response.",
     "llmError": "The model call failed mid-turn.",
     "crashed": "The turn crashed unexpectedly.",
-    "length": "Response was truncated — the model hit its output limit.",
+    "length": "The response got longer than the model can write in one go.",
     "upstreamTimeout": "The model didn't respond in time.",
     "rateLimited": "Rate limit hit — the turn has been paused. Resume after the cooldown.",
     "resetsIn": "resets in {{time}}",

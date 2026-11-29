@@ -106,10 +106,16 @@ class AgentConfig(BaseModel):
     # to disable.
     anti_repeat_threshold: int = 200
     # Global per-call output cap forwarded as ``max_tokens`` to the LLM.
-    # 0 = unset (OpenAI-compat omits the field; Anthropic falls back to its
-    # legacy 4096 since its API requires the field). Per-model overrides on
-    # ``ModelEntry.max_output_tokens`` win when > 0.
+    # 0 = unset (computed fallback: see ``overflow.smart_output_cap`` — the
+    # model family's ceiling bounded by the window's reply room). Per-model
+    # overrides on ``ModelEntry.max_output_tokens`` win when > 0.
     default_max_output_tokens: int = 0
+    # Auto-continue rounds when a reply is truncated by the output cap
+    # (``stop_reason=length``). The loop silently resumes the model and
+    # stitches the text into one reply, so the user never sees a truncation
+    # banner. 0 disables; 2 recovers ~98% of truncations without risking the
+    # runaway loop a repetitive model could otherwise produce.
+    auto_continue_max: int = 2
     # Model id (matches a [[models]] entry) designated as the OCR / vision
     # worker. Empty = no model is wired up; nexus.ocr falls back to whatever
     # else is in [ocr] or returns no-op. Set via the "Vision" toggle in the

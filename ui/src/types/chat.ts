@@ -139,7 +139,7 @@ const REASON_TO_BANNER: Record<string, string> = {
   context_overflow: "Conversation is too long for the model's context window. Compact history or start a new session.",
   message_too_large: "This message is too large to send. Try shortening it or compacting the conversation first.",
   empty_response: "The model returned an empty response. Sometimes a retry helps.",
-  length: "The response was cut off because it hit the model's output limit.",
+  length: "The response got longer than the model can write in one go.",
   iteration_limit: "Agent stopped after hitting the per-turn iteration limit.",
   llm_error: "Provider error.",
   hook_error: "Pre-call hook failed before the model was invoked.",

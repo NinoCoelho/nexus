@@ -56,7 +56,7 @@
     "emptyResponse": "O modelo retornou uma resposta vazia.",
     "llmError": "A chamada ao modelo falhou durante o turno.",
     "crashed": "O turno travou inesperadamente.",
-    "length": "Resposta truncada — o modelo atingiu seu limite de saída.",
+    "length": "A resposta ficou maior do que o modelo consegue escrever de uma vez.",
     "upstreamTimeout": "O modelo não respondeu a tempo.",
     "rateLimited": "Limite de requisições atingido — o turno foi pausado. Retome após o cooldown.",
     "resetsIn": "renova em {{time}}",

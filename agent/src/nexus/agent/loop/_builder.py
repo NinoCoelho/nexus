@@ -22,6 +22,9 @@ from .overflow import (
 from .overflow import (
     TOOLS_AND_SYSTEM_OVERHEAD as _OVERFLOW_TOOLS_OVERHEAD,
 )
+from .overflow import (
+    resolved_output_cap,
+)
 
 if TYPE_CHECKING:
     from loom.home import AgentHome
@@ -131,19 +134,12 @@ def build_loom_agent(
     from .._loom_bridge import LoomProviderAdapter, build_tool_registry
 
     # Per-call output cap: per-model override > AgentConfig.default_max_output_tokens
-    # > 0 (provider-specific fallback). Resolved at call time so config edits
-    # don't require a registry rebuild.
+    # > computed fallback (family ceiling bounded by the window's reply room).
+    # Resolution lives in overflow.resolved_output_cap (single home — the
+    # truncation telemetry reads the same value). Re-read at call time so
+    # config edits don't require a registry rebuild.
     def _model_max_output_tokens(model_id: str | None) -> int:
-        nexus_cfg = get_nexus_cfg()
-        if not nexus_cfg:
-            return 0
-        if model_id:
-            for entry in getattr(nexus_cfg, "models", None) or []:
-                if entry.id == model_id or entry.model_name == model_id:
-                    v = int(getattr(entry, "max_output_tokens", 0) or 0)
-                    if v > 0:
-                        return v
-        return int(getattr(getattr(nexus_cfg, "agent", None), "default_max_output_tokens", 0) or 0)
+        return resolved_output_cap(get_nexus_cfg(), model_id)
 
     _init_cfg = get_nexus_cfg()
     adapter = LoomProviderAdapter(

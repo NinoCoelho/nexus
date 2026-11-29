@@ -300,6 +300,164 @@ def effective_context_window(model: str, configured: int = 0) -> int:
     return known if known > 0 else DEFAULT_FALLBACK_WINDOW
 
 
+# ── output-cap registry (output-side twin of the window registry) ──────────
+# When nothing is configured, the request previously carried no ``max_tokens``
+# at all and the *server* picked the cap — 4096 hardcoded in the MLX/Anthropic
+# providers, or the OpenAI-compat host's own default (LM Studio: ~1024). Long
+# replies then died with ``stop_reason=length`` and the user saw a technical
+# truncation banner. The fix is to always send an explicit, as-large-as-safe
+# cap: the model family's real output ceiling, clamped to what the window
+# actually reserves for a reply (see ``smart_output_cap``).
+#
+# Conservative floors: an over-cap request is a hard 400 on strict APIs, an
+# under-cap request is merely a shorter reply (and auto-continue now recovers
+# those invisibly). Learned ceilings from "max_tokens too large" 400s
+# (``llm/max_output.py``) correct wrong guesses over time.
+KNOWN_MAX_OUTPUT: dict[str, int] = {
+    # Anthropic
+    "claude-opus-4-1": 32_000,
+    "claude-opus-4-5": 64_000,
+    "claude-opus-4": 32_000,
+    "claude-sonnet-4-5": 64_000,
+    "claude-sonnet-4": 64_000,
+    "claude-haiku-4-5": 64_000,
+    "claude-3.7-sonnet": 64_000,
+    "claude-3.5-sonnet": 8_192,
+    "claude-3-5-haiku": 8_192,
+    # OpenAI
+    "gpt-5.1": 128_000,
+    "gpt-5-mini": 128_000,
+    "gpt-5": 128_000,
+    "gpt-4.1-mini": 32_768,
+    "gpt-4.1-nano": 32_768,
+    "gpt-4.1": 32_768,
+    "gpt-4o-mini": 16_384,
+    "gpt-4o": 16_384,
+    "o4-mini": 100_000,
+    "o3-mini": 100_000,
+    "o3": 100_000,
+    # Google
+    "gemini-3-pro": 64_000,
+    "gemini-3": 64_000,
+    "gemini-2.5-flash": 65_536,
+    "gemini-2.5-pro": 65_536,
+    "gemini-2.0-flash": 8_192,
+    # Others
+    "glm-4.7": 16_384,
+    "glm-5.1": 32_768,
+    "glm-5": 32_768,
+    "deepseek-r1": 8_192,
+    "deepseek-chat": 8_192,
+    "qwen3": 16_384,
+    "kimi-k2": 8_192,
+    "mistral-large": 8_192,
+    "llama-4": 8_192,
+    "nexus": 16_384,
+}
+
+# Family fallbacks, same discipline as ``_FAMILY_WINDOWS``: ordered
+# most-specific first, needles must ALL appear in the (lowercased) name.
+_FAMILY_MAX_OUTPUT: tuple[tuple[tuple[str, ...], int], ...] = (
+    (("claude", "3-7"), 64_000),
+    (("claude", "3.7"), 64_000),
+    (("claude", "3-5"), 8_192),
+    (("claude", "3.5"), 8_192),
+    (("claude", "3"), 4_096),  # 3.0 haiku/opus cap at 4096
+    (("claude",), 32_000),  # 4.x floor (3.7/4.x go higher; floor is safe)
+    (("gemini", "3"), 64_000),
+    (("gemini",), 8_192),
+    (("gpt-5",), 128_000),
+    (("gpt-4.1",), 32_768),
+    (("gpt-4o",), 16_384),
+    (("gpt-4",), 8_192),
+    (("gpt",), 16_384),
+    (("o3",), 100_000),
+    (("o4",), 100_000),
+    (("deepseek",), 8_192),
+    (("qwen",), 16_384),
+    (("glm",), 16_384),
+    (("kimi",), 8_192),
+    (("llama",), 8_192),
+    (("mistral",), 8_192),
+    (("mixtral",), 8_192),
+)
+
+# Cap assumed for a model the registry doesn't recognize at all. Covers most
+# server-side defaults (the failure mode this registry exists for) without
+# risking a "max_tokens too large" 400 on unknown strict APIs.
+DEFAULT_MAX_OUTPUT_TOKENS = 8_192
+
+
+def known_max_output(model: str) -> int:
+    """Best-known output-token ceiling for ``model``, or 0 when unrecognized.
+
+    Same resolution shape as :func:`known_context_window`: exact id first,
+    then longest matching registry key, then family prefix.
+    """
+    if not model:
+        return 0
+    name = model.split("/")[-1].strip().lower()
+    exact = KNOWN_MAX_OUTPUT.get(name, 0)
+    if exact:
+        return exact
+    for key in sorted(KNOWN_MAX_OUTPUT, key=len, reverse=True):
+        if key in name:
+            return KNOWN_MAX_OUTPUT[key]
+    for needles, cap in _FAMILY_MAX_OUTPUT:
+        if all(n in name for n in needles):
+            return cap
+    return 0
+
+
+def smart_output_cap(model: str, configured_window: int = 0) -> int:
+    """Computed output cap for a model with nothing explicitly configured.
+
+    ``min(family ceiling, window-derived bound)``. The bound is the room the
+    overflow budget already reserves for a reply (headroom + tool overhead):
+    compaction and ``hard_trim`` guarantee input ≤ window − bound, so
+    ``input + cap ≤ window`` holds for *any* conversation state — the strict
+    server-side check (``max_tokens + prompt ≤ context``) can never fire.
+    Local servers don't run that check, and for them the bound is simply a
+    generous reply size. Never returns below 1024.
+    """
+    family = known_max_output(model)
+    cap = family if family > 0 else DEFAULT_MAX_OUTPUT_TOKENS
+    # The bound is the room the overflow budget already reserves for a reply
+    # (headroom + tool overhead): compaction and ``hard_trim`` guarantee
+    # input ≤ window − bound for normal windows, so the strict server-side
+    # check (``max_tokens + prompt ≤ context``) can never fire. Tiny
+    # configured windows (small local GGUFs) additionally clamp to half the
+    # window — generous enough to write, small enough not to swallow the
+    # prompt. Local servers tolerate over-asks either way; strict APIs are
+    # protected by the family caps and the learned ceilings.
+    bound = OUTPUT_HEADROOM_TOKENS + tools_and_system_overhead()
+    window = effective_context_window(model, configured_window)
+    return max(1_024, min(cap, bound, max(window // 2, 1_024)))
+
+
+def resolved_output_cap(cfg: Any | None, model_id: str | None) -> int:
+    """Full resolution order for the per-call ``max_tokens``.
+
+    Explicit per-model entry > explicit ``[agent].default_max_output_tokens``
+    > computed :func:`smart_output_cap`. The one place that knows the order —
+    the agent builder and the truncation telemetry both call this.
+    """
+    agent_cfg = getattr(cfg, "agent", None) if cfg else None
+    configured_window = 0
+    if model_id:
+        for entry in getattr(cfg, "models", None) or []:
+            if getattr(entry, "id", None) == model_id or getattr(entry, "model_name", None) == model_id:
+                v = int(getattr(entry, "max_output_tokens", 0) or 0)
+                if v > 0:
+                    return v
+                configured_window = int(getattr(entry, "context_window", 0) or 0)
+                break
+    g = int(getattr(agent_cfg, "default_max_output_tokens", 0) or 0)
+    if g > 0:
+        return g
+    return smart_output_cap(model_id or "", configured_window)
+
+
 def usable_tokens(
     context_window: int,
     *,

@@ -198,7 +198,7 @@ _REASON_BANNERS: dict[str, str] = {
     "overloaded": "Provider is overloaded right now — try again in a minute.",
     "server_error": "Provider returned a server error — try again in a minute.",
     "empty_response": "The model returned an empty response. Sometimes a retry helps.",
-    "length": "The response was cut off because it hit the model's output limit.",
+    "length": "The response got longer than the model can write in one go. Send 'continue' to resume.",
     "iteration_limit": "Agent stopped after hitting the per-turn iteration limit.",
     "llm_error": "Provider error.",
     "hook_error": "Pre-call hook failed before the model was invoked.",

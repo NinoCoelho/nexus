@@ -10,6 +10,11 @@ from typing import Any
 from loom.types import Role, ToolSpec, Usage
 
 from ._payload import prepare_messages, resolve_model
+from .max_output import (
+    clamp_with_learned,
+    parse_rejected_max_tokens,
+    remember_learned_cap,
+)
 from .types import (
     ChatMessage,
     ChatResponse,
@@ -247,7 +252,13 @@ class AnthropicProvider(LLMProvider):
 
         kwargs: dict[str, Any] = {
             "model": resolved_model,
-            "max_tokens": int(max_tokens) if max_tokens else 4096,
+            # Anthropic's API requires the field. 8192 (not the legacy 4096):
+            # safe floor for every 3.5+/4.x model, and the loop's cap resolver
+            # (loop/overflow.py) normally supplies the real value anyway — a
+            # learned server ceiling is applied first when one is known.
+            "max_tokens": clamp_with_learned(
+                resolved_model, int(max_tokens) if max_tokens else 8192
+            ),
             "messages": filtered,
             "temperature": self._temperature,
         }
@@ -318,9 +329,29 @@ class AnthropicProvider(LLMProvider):
         prepared = await prepare_messages(resolved_model, messages)
         _, _, kwargs = self._prepare_call(resolved_model, prepared, max_tokens, tools, extra_payload)
 
-        resp = await self._client.messages.create(
-            **self._adapt_sdk_kwargs(self._client.messages.create, kwargs)
-        )
+        try:
+            resp = await self._client.messages.create(
+                **self._adapt_sdk_kwargs(self._client.messages.create, kwargs)
+            )
+        except Exception as exc:
+            # Output-cap fallback: the registry guessed this family's ceiling
+            # too high and the API refused. Its 400 states the real maximum —
+            # learn it and retry once clamped to that value.
+            stated = parse_rejected_max_tokens(getattr(exc, "status_code", None), str(exc))
+            requested = kwargs.get("max_tokens")
+            if stated is not None and requested and int(requested) > stated:
+                remember_learned_cap(resolved_model, stated)
+                log.warning(
+                    "anthropic.chat: %s rejected max_tokens=%s — retrying with "
+                    "server-stated cap %s",
+                    resolved_model, requested, stated,
+                )
+                kwargs["max_tokens"] = stated
+                resp = await self._client.messages.create(
+                    **self._adapt_sdk_kwargs(self._client.messages.create, kwargs)
+                )
+            else:
+                raise
         return _decode_anthropic(resp)
 
     async def chat_stream(

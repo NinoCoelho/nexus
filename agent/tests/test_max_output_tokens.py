@@ -2,7 +2,7 @@
 
 Covers:
 - ``OpenAIProvider`` conditionally forwards ``max_tokens`` in the JSON payload.
-- ``AnthropicProvider`` swaps the legacy 4096 fallback for the caller-passed value.
+- ``AnthropicProvider`` safe-floor fallback + rejected-cap rescue retry.
 - ``LoomProviderAdapter`` resolves per-call max_tokens via the injected callback.
 """
 
@@ -130,8 +130,10 @@ async def test_openai_non_strict_keeps_penalties_for_openai() -> None:
     assert "presence_penalty" not in sent
 
 
-async def test_anthropic_falls_back_to_4096(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Anthropic API requires max_tokens — verify 4096 fallback when unset, value forwarded otherwise."""
+async def test_anthropic_falls_back_to_8192(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Anthropic API requires max_tokens — verify the safe-floor fallback when
+    unset (8192: valid for every 3.5+/4.x model, unlike the legacy 4096 that
+    truncated long replies) and the value forwarded otherwise."""
     from nexus.agent.llm.anthropic import AnthropicProvider
 
     captured: list[dict[str, Any]] = []
@@ -155,8 +157,54 @@ async def test_anthropic_falls_back_to_4096(monkeypatch: pytest.MonkeyPatch) -> 
     p._client = FakeClient()  # type: ignore[attr-defined]
     await p.chat([ChatMessage(role=Role.USER, content="hi")])
     await p.chat([ChatMessage(role=Role.USER, content="hi")], max_tokens=12000)
-    assert captured[0]["max_tokens"] == 4096
+    assert captured[0]["max_tokens"] == 8192
     assert captured[1]["max_tokens"] == 12000
+
+
+async def test_anthropic_rescues_rejected_max_tokens(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A 400 that states the real ceiling becomes a clamped retry — and the
+    learned cap applies to later calls (see llm/max_output.py)."""
+    from nexus.agent.llm import max_output as mo
+    from nexus.agent.llm.anthropic import AnthropicProvider
+
+    mo._LEARNED.clear()
+    captured: list[dict[str, Any]] = []
+
+    class FakeMsg:
+        content: list[str] = []
+        stop_reason = "end_turn"
+        usage = None
+
+    class FakeMessages:
+        async def create(self, **kwargs: Any) -> Any:
+            captured.append(kwargs)
+            if len(captured) == 1:
+                err = Exception(
+                    "max_tokens: 32768 > 8192, which is the maximum allowed "
+                    "number of tokens"
+                )
+                err.status_code = 400
+                raise err
+            return FakeMsg()
+
+    class FakeClient:
+        def __init__(self, **_: Any) -> None:
+            self.messages = FakeMessages()
+
+    p = AnthropicProvider(api_key="k", model="claude-x")
+    p._client = FakeClient()  # type: ignore[attr-defined]
+    await p.chat([ChatMessage(role=Role.USER, content="hi")], max_tokens=32_768)
+    # First call was the rejected request, second the clamped retry.
+    assert captured[0]["max_tokens"] == 32_768
+    assert captured[1]["max_tokens"] == 8_192
+    # The ceiling was remembered and clamps a fresh call without a retry.
+    assert captured[1] is captured[-1]
+    await p.chat([ChatMessage(role=Role.USER, content="hi")], max_tokens=32_768)
+    assert captured[2]["max_tokens"] == 8_192
+    assert len(captured) == 3
+    mo._LEARNED.clear()
 
 
 async def test_loom_adapter_resolves_max_tokens_per_call() -> None:

@@ -57,9 +57,11 @@ log = logging.getLogger(__name__)
 
 __all__ = ["MlxProvider"]
 
-# Matches llama.cpp's default and the `[agent].default_max_output_tokens`
-# fallback behaviour: generate something sane when nobody said otherwise.
-_DEFAULT_MAX_TOKENS = 4096
+# Local servers don't run the strict "max_tokens + prompt ≤ context" check
+# hosted APIs do, so a generous default is free — and 4096 truncated every
+# long reply with stop_reason=length (the loop's cap resolver normally
+# supplies the real value; this only covers uncalled-with-None paths).
+_DEFAULT_MAX_TOKENS = 16_384
 
 
 class MlxProvider(LLMProvider):
