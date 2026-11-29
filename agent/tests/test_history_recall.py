@@ -66,10 +66,19 @@ def _a(text: str) -> ChatMessage:
     return ChatMessage(role=Role.ASSISTANT, content=text)
 
 
-def test_tool_registered_with_three_actions() -> None:
+def test_tool_registered_with_expected_actions() -> None:
     props = HISTORY_RECALL_TOOL.parameters["properties"]
-    assert props["action"]["enum"] == ["search", "get", "recent"]
+    # "pinned" surfaces the user's own pins, which were protected from
+    # compaction but had no tool to read them.
+    assert props["action"]["enum"] == ["search", "get", "recent", "pinned"]
     assert "query" in props and "ref" in props
+
+
+def test_scope_enum_covers_thread_and_bot_and_keeps_session_alias() -> None:
+    """``session`` must stay accepted: the model was trained on that value by
+    the previous tool description and will keep sending it."""
+    scope = HISTORY_RECALL_TOOL.parameters["properties"]["scope"]["enum"]
+    assert scope == ["all", "thread", "bot", "session"]
 
 
 def test_search_finds_live_history_across_sessions(env) -> None:

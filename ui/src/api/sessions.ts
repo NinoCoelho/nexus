@@ -87,6 +87,12 @@ export interface SessionDetail {
    * `user_request` SSE event data) — lets a freshly opened session surface
    * a question whose live event was lost to a dead SSE channel. */
   pending?: import("./chat").UserRequestPayload[];
+  /** Older messages exist above this window — page with `before_seq`. */
+  has_more?: boolean;
+  /** `seq` of the oldest message returned; the cursor for the next page. */
+  oldest_seq?: number | null;
+  /** Total messages in the thread, for the "N earlier messages" affordance. */
+  total_messages?: number;
 }
 
 export interface SessionSearchResult {
@@ -157,12 +163,26 @@ export async function searchSessions(
   return res.json();
 }
 
-export async function getSession(id: string): Promise<SessionDetail> {
+/**
+ * Fetch a bounded window of a session's transcript.
+ *
+ * One endless thread per bot means the full transcript is no longer a sane
+ * default — a months-old thread would be megabytes on every chat open. The
+ * server returns the newest `limit` messages plus `has_more` / `oldest_seq`;
+ * page backwards by passing `beforeSeq: oldest_seq`.
+ */
+export async function getSession(
+  id: string,
+  opts: { limit?: number; beforeSeq?: number } = {},
+): Promise<SessionDetail> {
   // include_tools=1: the timeline pairs tool-result rows with their
   // assistant message. The server omits them by default (clean
   // transcript for clients that only render conversation messages).
+  const params = new URLSearchParams({ include_tools: "1" });
+  if (opts.limit != null) params.set("limit", String(opts.limit));
+  if (opts.beforeSeq != null) params.set("before_seq", String(opts.beforeSeq));
   const res = await fetch(
-    `${BASE}/sessions/${encodeURIComponent(id)}?include_tools=1`,
+    `${BASE}/sessions/${encodeURIComponent(id)}?${params.toString()}`,
   );
   if (!res.ok) throw new Error(`Session error: ${res.status}`);
   return res.json();

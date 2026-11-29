@@ -190,8 +190,67 @@ class SessionStore(PubSubMixin, QueryMixin):
             project_id=project_id,
         )
 
+    def main_session_for_bot(self, project_id: str, *, context: str | None = None) -> Session:
+        """Resolve a bot's single endless thread, self-healing.
+
+        Order: the stored pointer → adopt the most recently updated visible,
+        non-archived, non-team chat → create one. Self-healing matters because
+        ``delete(session_id)`` is user-reachable, so a dangling pointer is a
+        normal state rather than corruption; without the adopt step a deleted
+        thread would permanently brick its bot.
+
+        Team sessions are excluded on purpose. A team chat lives under its lead
+        bot's ``project_id`` but is its own visible entity, so it must never
+        become the bot's solo thread (that is what makes "one thread per bot"
+        and "teams stay visible" coexist).
+        """
+        from ..project_store import ProjectStore
+
+        # Our own db_path, not `sessions_db()`: projects and sessions live in
+        # the same file, and reusing it keeps this correct under a test store
+        # or any non-default path.
+        projects = ProjectStore(self._db_path)
+        project = projects.get(project_id)
+        pointer = (project.main_session_id or "") if project else ""
+
+        if pointer:
+            row = self._loom._db.execute(
+                "SELECT id FROM sessions WHERE id = ?", (pointer,)
+            ).fetchone()
+            if row:
+                return self.get_or_create(pointer, context=context, project_id=project_id)
+            log.info(
+                "bot %s had a dangling main_session_id (%s) — re-adopting",
+                project_id, pointer,
+            )
+
+        row = self._loom._db.execute(
+            "SELECT id FROM sessions "
+            "WHERE project_id = ? "
+            "  AND COALESCE(hidden, 0) = 0 "
+            "  AND COALESCE(archived, 0) = 0 "
+            "  AND team IS NULL "
+            "ORDER BY updated_at DESC LIMIT 1",
+            (project_id,),
+        ).fetchone()
+        if row and row[0]:
+            adopted = row[0]
+            if project:
+                projects.set_main_session(project_id, adopted)
+            return self.get_or_create(adopted, context=context, project_id=project_id)
+
+        created = self.create(context=context, project_id=project_id)
+        if project:
+            projects.set_main_session(project_id, created.id)
+        return created
+
     def get_or_create(self, session_id: str | None, context: str | None = None, project_id: str | None = None) -> Session:
         if session_id is None:
+            # No explicit session and a bot in scope: one endless thread per
+            # bot, so route to it instead of minting a sibling. Unprojected
+            # chats and the coordinator master keep the old behaviour.
+            if project_id:
+                return self.main_session_for_bot(project_id, context=context)
             return self.create(context=context, project_id=project_id)
         d = self._loom.get_or_create(session_id, title="New session", context=context)
         # If context wasn't set but we have one now, propagate it.

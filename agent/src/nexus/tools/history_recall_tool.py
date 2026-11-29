@@ -63,11 +63,12 @@ HISTORY_RECALL_TOOL = ToolSpec(
         "properties": {
             "action": {
                 "type": "string",
-                "enum": ["search", "get", "recent"],
+                "enum": ["search", "get", "recent", "pinned"],
                 "description": (
                     "search = full-text across all history; get = verbatim "
                     "message for one ref from a search result; recent = the "
-                    "last N messages of the current session."
+                    "last N messages of the current session; pinned = messages "
+                    "the user explicitly pinned as important."
                 ),
             },
             "query": {
@@ -76,8 +77,13 @@ HISTORY_RECALL_TOOL = ToolSpec(
             },
             "scope": {
                 "type": "string",
-                "enum": ["all", "session"],
-                "description": "search: 'all' = every session (default), 'session' = this chat only",
+                "enum": ["all", "thread", "bot", "session"],
+                "description": (
+                    "search: 'all' = every session ever (default); 'thread' = "
+                    "this chat only; 'bot' = this bot's thread plus all of its "
+                    "background work (workflow runs, scheduled fires, "
+                    "subagents). 'session' is an accepted alias for 'thread'."
+                ),
             },
             "role": {
                 "type": "string",
@@ -119,6 +125,32 @@ def _escape_query(query: str) -> str:
     if not tokens:
         return '""'
     return " ".join(f'"{t}"' for t in tokens)
+
+
+def _bot_session_ids(sid: str) -> set[str]:
+    """Every session id belonging to the same bot as ``sid``.
+
+    Includes hidden sessions, which is the point: workflow runs, calendar
+    fires, kanban lane runs and subagents all carry the bot's ``project_id``,
+    so ``scope="bot"`` is the only way for the agent to search its own
+    background work.
+    """
+    db = _db()
+    if db is None:
+        return set()
+    try:
+        with _store_lock():
+            row = db.execute(
+                "SELECT project_id FROM sessions WHERE id = ?", (sid,)
+            ).fetchone()
+            if not row or not row[0]:
+                return {sid}
+            rows = db.execute(
+                "SELECT id FROM sessions WHERE project_id = ?", (row[0],)
+            ).fetchall()
+        return {r[0] for r in rows} | {sid}
+    except sqlite3.OperationalError:
+        return {sid}
 
 
 def _db() -> Any:
@@ -228,19 +260,43 @@ def _handle_search(args: dict[str, Any]) -> str:
     live = _search_live(query, role=role, since=since, limit=limit)
     parts = _search_parts(query, role=role, since=since, limit=limit)
     merged = sorted(live + parts, key=lambda r: r["score"])
-    if scope == "session" and sid:
+
+    # "session" is kept as an alias: the model has been trained on that value
+    # by the previous tool description and will keep sending it.
+    if scope == "session":
+        scope = "thread"
+
+    if scope == "thread" and sid:
         merged = [r for r in merged if r["session_id"] == sid]
+    elif scope == "bot" and sid:
+        # Everything this bot has ever done, including its background work —
+        # workflow runs, calendar fires and subagents all carry the bot's
+        # project_id on hidden sessions.
+        family = _bot_session_ids(sid)
+        if family:
+            merged = [r for r in merged if r["session_id"] in family]
+
     # Trim to limit, keeping a mix of live and archived hits rather than
     # letting whichever source ranked first crowd the other out entirely.
+    #
+    # The current session is EXEMPT from the per-session cap. With one endless
+    # thread per bot, nearly every relevant hit shares one session id, so the
+    # old blanket cap of max(2, limit // 2) — just 4 at the default limit of 8
+    # — returned 4 good hits from the thread the user is actually in plus 4
+    # pieces of noise from elsewhere. The cap exists to stop one chat crowding
+    # out all others; that reasoning never applied to the chat you are in.
+    per_session_cap = max(2, limit // 2)
     seen_sessions: dict[str, int] = {}
     results = []
     for r in merged:
-        per_session = seen_sessions.get(r["session_id"], 0)
-        if per_session >= max(2, limit // 2):
-            continue
+        is_current = bool(sid) and r["session_id"] == sid
+        if not is_current:
+            per_session = seen_sessions.get(r["session_id"], 0)
+            if per_session >= per_session_cap:
+                continue
+            seen_sessions[r["session_id"]] = per_session + 1
         r.pop("score", None)
         results.append(r)
-        seen_sessions[r["session_id"]] = per_session + 1
         if len(results) >= limit:
             break
 
@@ -395,7 +451,62 @@ def handle_history_recall(args: dict[str, Any]) -> str:
         return _handle_get(args)
     if action == "recent":
         return _handle_recent(args)
+    if action == "pinned":
+        return _handle_pinned(args)
     return json.dumps(
-        {"ok": False, "error": f"unknown action {action!r} (use search / get / recent)"},
+        {
+            "ok": False,
+            "error": f"unknown action {action!r} (use search / get / recent / pinned)",
+        },
+        ensure_ascii=False,
+    )
+
+
+def _handle_pinned(args: dict[str, Any]) -> str:
+    """Messages the user pinned, newest first, across every session.
+
+    Pins were already protected from compaction (``retention.partition``
+    treats them as always-protected) but no tool exposed them, so the one
+    signal where the user says "this matters" was invisible to the agent.
+    """
+    try:
+        limit = max(1, min(int(args.get("limit") or 20), 50))
+    except (TypeError, ValueError):
+        limit = 20
+
+    store = _STORE_REF
+    if store is None:
+        return json.dumps(
+            {"ok": False, "error": "session store not wired"}, ensure_ascii=False
+        )
+    try:
+        rows = store.list_pinned_across_sessions(limit=limit)
+    except Exception as exc:  # noqa: BLE001
+        return json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False)
+
+    out = []
+    for r in rows:
+        sid = r.get("session_id")
+        seq = r.get("seq")
+        out.append(
+            {
+                "ref": f"live:{sid}:{seq}",
+                "session_id": sid,
+                "session_title": r.get("session_title"),
+                "role": r.get("role"),
+                "created_at": r.get("created_at"),
+                "snippet": _content_text(r.get("content"))[:400],
+            }
+        )
+    return json.dumps(
+        {
+            "ok": True,
+            "count": len(out),
+            "results": out,
+            "hint": (
+                "These are the user's own pins — treat them as high-signal. "
+                "Use action=get with a ref to read one in full."
+            ),
+        },
         ensure_ascii=False,
     )

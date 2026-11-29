@@ -102,7 +102,7 @@ _DEFAULT_CORE = frozenset({
     "vault_read", "vault_write", "vault_list", "vault_search",
     "skills_list", "skill_view",
     "spawn_subagents",
-    "context_status", "fork_session",
+    "context_status",
     "history_recall", "tool_search",
     # External agent delegation (registered only when [delegate] is
     # configured, so these names are inert otherwise).

@@ -365,12 +365,6 @@ export default function BotsPane({
               <span className="bots-card-desc">Your main chat — unprojected conversations and the coordinator</span>
             </div>
             <span className="bots-handle-chip">@{handleLabel}</span>
-            <button
-              className="bots-new-chat-btn"
-              onClick={() => onNewChatInBot(null)}
-            >
-              + New chat
-            </button>
           </div>
           <div className="bots-open-chat-cta">
             <button
@@ -455,8 +449,20 @@ export default function BotsPane({
               <path d="M10 4l2 2" />
             </svg>
           </button>
-          <button className="bots-new-chat-btn" onClick={() => onNewChatInBot(selectedId)}>
-            + New chat
+          <button
+            className="bots-new-chat-btn"
+            title="Open this bot's thread"
+            onClick={() => {
+              // Resolve the bot's existing thread and open it directly.
+              // Falling through to onNewChatInBot would show an empty
+              // composer first and only reveal the real transcript after the
+              // first message, once the server routed it to the thread.
+              const own = sessions.filter((s) => !s.team);
+              if (own.length > 0) onSessionSelect(own[0].id, selectedId);
+              else onNewChatInBot(selectedId);
+            }}
+          >
+            Open thread
           </button>
         </div>
 
@@ -489,8 +495,9 @@ export default function BotsPane({
           <button
             className={`bots-tab${tab === "chats" ? " bots-tab--active" : ""}`}
             onClick={() => setTab("chats")}
+            title="This bot's thread, plus archived threads you can restore"
           >
-            Chats
+            Thread
           </button>
           <button
             className={`bots-tab${tab === "activity" ? " bots-tab--active" : ""}`}

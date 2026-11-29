@@ -119,8 +119,17 @@ async def list_sessions(
     response: Response = None,
 ) -> list[dict]:
     response.headers["Cache-Control"] = "no-cache"
+    # Project-owned sessions were fetched with a hardcoded 9999, so the
+    # response was unbounded in bots × chats no matter what `limit` a client
+    # sent — iOS asked for 100 and got however many thousand existed. Under one
+    # endless thread per bot the real number is ~one per bot plus group chats,
+    # so a generous cap tied to `limit` is both bounded and never truncating in
+    # practice. Raise `limit` if you genuinely have more bots than this.
+    project_cap = max(limit, 50) * 20
     project_sessions = await asyncio.to_thread(
-        store.list, 9999, 0, include_hidden=include_hidden, archived=archived, has_project=True
+        store.list,
+        project_cap, 0,
+        include_hidden=include_hidden, archived=archived, has_project=True,
     )
     ungrouped_sessions = await asyncio.to_thread(
         store.list, limit, offset, include_hidden=include_hidden, archived=archived, has_project=False
@@ -173,9 +182,28 @@ async def search_sessions(
 async def get_session(
     session_id: str,
     include_tools: bool = False,
+    limit: int = 200,
+    before_seq: int | None = None,
     store: SessionStore = Depends(get_sessions),
     locale: str = Depends(get_locale),
 ) -> dict:
+    """Return a session with a **bounded** window of its transcript.
+
+    One endless thread per bot means this endpoint can no longer return
+    everything: a months-old thread would be a multi-megabyte response on every
+    chat open, and unusable from a phone. So it returns the newest ``limit``
+    messages by default and pages backwards via ``before_seq``.
+
+    ``seq`` is the message's index in the session history and is already the key
+    that feedback, pins and origins are stored against, so it works as a cursor
+    with no schema change. Pass ``limit=0`` for the whole transcript — kept for
+    the export path and for tests that assert on full history.
+
+    Note the *response* is bounded, not the read: ``store.get`` still loads the
+    full history because the per-message enrichment is keyed on the history
+    index. Pushing the window down into SQL is a worthwhile follow-up, but the
+    payload is what breaks clients.
+    """
     session = await asyncio.to_thread(store.get, session_id)
     if session is None:
         raise HTTPException(
@@ -249,6 +277,20 @@ async def get_session(
     messages = attribute_bot_replies(
         messages, own_project_id=session.project_id, is_master=is_master
     )
+
+    # Windowing happens after enrichment and attribution so a paged response is
+    # byte-identical to the corresponding slice of a full one — attribution in
+    # particular looks backwards for the speaking bot, so slicing first would
+    # change what the first visible message says.
+    total_messages = len(messages)
+    if before_seq is not None:
+        messages = [m for m in messages if m.get("seq", 0) < before_seq]
+    has_more = False
+    if limit and limit > 0 and len(messages) > limit:
+        messages = messages[-limit:]
+        has_more = True
+    oldest_seq = messages[0].get("seq") if messages else None
+
     team = await asyncio.to_thread(store.get_team, session_id)
     # Pending HITL prompts — a surface that opens the session mid-prompt
     # (or after a dead SSE channel dropped the live ``user_request``
@@ -286,6 +328,11 @@ async def get_session(
         "team": team,
         "messages": messages,
         "pending": pending,
+        # Pagination metadata. `has_more` means older messages exist above the
+        # window; page backwards with `?before_seq=<oldest_seq>`.
+        "has_more": has_more,
+        "oldest_seq": oldest_seq,
+        "total_messages": total_messages,
     }
 
 

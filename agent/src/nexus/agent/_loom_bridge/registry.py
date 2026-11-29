@@ -111,9 +111,7 @@ def build_tool_registry(
     from nexus.tools.calendar_tool import CALENDAR_MANAGE_TOOL, handle_calendar_tool
     from nexus.tools.context_tool import (
         CONTEXT_STATUS_TOOL,
-        FORK_SESSION_TOOL,
         handle_context_status,
-        handle_fork_session,
     )
     from nexus.tools.csv_tool import CSV_TOOL, handle_csv_tool
     from nexus.tools.dashboard_tool import DASHBOARD_MANAGE_TOOL, handle_dashboard_tool
@@ -521,7 +519,6 @@ def build_tool_registry(
         (OCR_IMAGE_TOOL, handle_ocr_image_tool),
         (NEXUS_KB_TOOL, _nexus_kb_search),
         (CONTEXT_STATUS_TOOL, handle_context_status),
-        (FORK_SESSION_TOOL, handle_fork_session),
         (HISTORY_RECALL_TOOL, handle_history_recall),
     ]
 

@@ -78,17 +78,20 @@ def handle_context_status(args: dict[str, Any]) -> str:
             "detail stays reachable via history_recall."
         ),
         "orange": (
-            "Context is running low. Inform the user that they can compact "
-            "from the context indicator. Use fork_session to start a new "
-            "phase (persist key state with vault_write first), or "
-            "spawn_subagents for remaining work."
+            "Context is running low. This is handled for you — older turns "
+            "are summarized automatically and stay searchable via "
+            "history_recall. Persist key state with vault_write, and push "
+            "independent work into spawn_subagents so its detail never lands "
+            "in this thread. Do not suggest starting a new chat."
         ),
         "red": (
             "Context is critically full. Older turns will be summarized or "
-            "trimmed automatically to keep the chat working — that content "
-            "stays searchable via history_recall. Persist anything important "
-            "with vault_write, then use fork_session or ask the user to "
-            "start a new chat."
+            "trimmed automatically to keep the thread working — that content "
+            "stays searchable via history_recall, so nothing is lost. Persist "
+            "anything important with vault_write and carry on. The user can "
+            "compact from the context indicator if they want it done now. "
+            "Never refuse to work, and never ask the user to start a new chat "
+            "— there is one thread per bot by design."
         ),
     }
 

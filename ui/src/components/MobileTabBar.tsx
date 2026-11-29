@@ -1,11 +1,15 @@
 /**
- * MobileTabBar — bottom navigation for small screens. Mirrors the main
- * nav: Bots, Apps, Vault, Calendar, Workflows (+ menu drawer). App-database
- * selection happens inside the Apps view, not as tabs.
+ * MobileTabBar — bottom navigation for small screens. Must mirror the main
+ * nav exactly: Bots, Apps, Vault, Calendar, Kanban, Workflows (+ menu
+ * drawer). Kanban was missing, so a main-nav view was unreachable on mobile
+ * except through the drawer. App-database selection happens inside the Apps
+ * view, not as tabs.
  */
 
 import type { ComponentType } from "react";
-import { IconCalendar, IconVault, IconWorkflow, IconDatabase, IconBot } from "./Sidebar/icons";
+import {
+  IconCalendar, IconVault, IconWorkflow, IconDatabase, IconBot, IconKanban,
+} from "./Sidebar/icons";
 import type { AnyView } from "../routes";
 
 interface Props {
@@ -19,6 +23,7 @@ const TABS: ReadonlyArray<{ id: AnyView; label: string; Icon: ComponentType }> =
   { id: "apps", label: "Apps", Icon: IconDatabase },
   { id: "vault", label: "Vault", Icon: IconVault },
   { id: "calendar", label: "Calendar", Icon: IconCalendar },
+  { id: "kanban", label: "Boards", Icon: IconKanban },
   { id: "workflows", label: "Flows", Icon: IconWorkflow },
 ];
 
