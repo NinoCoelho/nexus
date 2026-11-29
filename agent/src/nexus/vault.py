@@ -202,7 +202,14 @@ def write_file(rel_path: str, content: str) -> None:
     # Atomic write via tempfile + os.replace
     fd, tmp = tempfile.mkstemp(dir=full.parent, prefix=".nexus_tmp_")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        # newline="" disables translation so content is written byte-for-byte.
+        # Without it, text mode rewrites every "\n" as "\r\n" on Windows, which
+        # turns content that already carries "\r\n" into "\r\r\n". The live
+        # victim was agent/ontology_store.py, which writes entity-types.csv and
+        # relations.csv through here via csv.DictWriter (already "\r\n") and
+        # reads them back with newline="" — so it saw blank-line garbage and
+        # the ontology, GraphRAG's extraction quality knob, silently degraded.
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
             f.write(content)
         os.replace(tmp, full)
     except Exception:

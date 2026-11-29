@@ -70,13 +70,21 @@ def _connect() -> sqlite3.Connection:
 
 
 def _norm_path(path: str) -> str:
+    """Normalise to a vault-relative **posix** path.
+
+    ``as_posix()`` not ``str()`` — see the matching note in
+    ``vault_search._norm_path``. These keys are compared against forward-slash
+    link targets parsed out of markdown (``_all_known_paths`` feeds
+    ``resolve_targets``), and ``vault_index_rebuild`` writes the same table with
+    ``.as_posix()``. A no-op on POSIX.
+    """
     p = Path(path)
     if p.is_absolute():
         try:
             p = p.relative_to(_home.vault_root())
         except ValueError:
             pass
-    return str(p)
+    return p.as_posix()
 
 
 # ── Extraction helpers ────────────────────────────────────────────────────────

@@ -127,6 +127,13 @@ def build_tool_registry(
         TRIGGER_INFO_TOOL,
         TRIGGER_TOOL,
         get_engine_getter,
+        # The three handlers were missing here while the wrappers below called
+        # them, so trigger / trigger_info / delete_trigger raised NameError on
+        # every call and had never worked. Every neighbouring import pulls in
+        # both spec and handler; this line was the lone exception.
+        handle_delete_trigger,
+        handle_trigger,
+        handle_trigger_info,
     )
     from nexus.tools.team_package import TEAM_PACKAGE_TOOL, handle_team_package
     from nexus.tools.kanban_query_tool import KANBAN_QUERY_TOOL, handle_kanban_query_tool

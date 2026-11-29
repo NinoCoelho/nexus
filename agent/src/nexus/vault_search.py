@@ -53,14 +53,24 @@ def _connect() -> sqlite3.Connection:
 
 
 def _norm_path(path: str) -> str:
-    """Normalise path relative to vault root (strip leading slash/dots)."""
+    """Normalise path relative to vault root (strip leading slash/dots).
+
+    Returns a **posix** path. ``as_posix()`` rather than ``str()`` is
+    load-bearing: this is the key written to ``vault_fts.path`` and
+    ``file_meta.path``, while ``rebuild_from_disk`` writes those same tables
+    using ``.as_posix()``. With ``str()`` on Windows the two writers disagreed
+    (``archive\\note.md`` vs ``archive/note.md``), producing duplicate rows per
+    file, deletes that only removed one spelling — so removed files stayed
+    searchable — and link resolution that never matched a multi-segment
+    ``[[notes/foo]]``. Identical to ``str()`` on POSIX.
+    """
     p = Path(path)
     if p.is_absolute():
         try:
             p = p.relative_to(_vr())
         except ValueError:
             pass
-    return str(p)
+    return p.as_posix()
 
 
 def _escape_query(query: str) -> str:

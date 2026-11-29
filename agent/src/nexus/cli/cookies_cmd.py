@@ -90,7 +90,7 @@ def setup_chrome(
         typer.echo(f"error: manifest template not found at {manifest_tmpl}", err=True)
         raise typer.Exit(code=1)
 
-    manifest = manifest_tmpl.read_text()
+    manifest = manifest_tmpl.read_text(encoding="utf-8")
     manifest = manifest.replace("HOST_SCRIPT_PATH", str(host_script_dst))
     if extension_id:
         manifest = manifest.replace(
@@ -99,7 +99,7 @@ def setup_chrome(
         )
 
     manifest_dst = _NM_HOST_DIR / "com.nexus.cookies.json"
-    manifest_dst.write_text(manifest)
+    manifest_dst.write_text(manifest, encoding="utf-8")
 
     nmh_dirs: list[Path] = []
     if sys.platform == "darwin":

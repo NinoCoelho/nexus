@@ -53,7 +53,7 @@ def _files_state() -> dict[str, Any]:
     if not manifest.exists():
         return {"installed": False, "path": str(extension_dir()), "version": None}
     try:
-        version = json.loads(manifest.read_text()).get("version", "?")
+        version = json.loads(manifest.read_text(encoding="utf-8")).get("version", "?")
     except json.JSONDecodeError:
         version = "?"
     return {"installed": True, "path": str(extension_dir()), "version": version}

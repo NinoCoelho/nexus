@@ -59,8 +59,13 @@ def _entries(vault_dir: Path):
     out = []
     for root, _dirs, files in os.walk(vault_dir):
         for fname in files:
-            fpath = os.path.join(root, fname)
-            rel = os.path.relpath(fpath, vault_dir)
+            fpath = Path(root) / fname
+            # Must match the real list_tree contract (vault.py:62), which
+            # returns posix. os.path.relpath yields native separators, so on
+            # Windows this stub handed the code under test
+            # "workflows\digest.md" and the assertions failed against product
+            # code that was correct.
+            rel = fpath.relative_to(vault_dir).as_posix()
             out.append(Entry(path=rel, type="file"))
     return out
 
