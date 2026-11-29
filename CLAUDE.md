@@ -24,6 +24,19 @@ For local development against a sibling checkout, clone loom next to nexus:
 
 ## Commands
 
+**Setup, baselines and known traps: [docs/development-setup.md](docs/development-setup.md).**
+Read it before concluding the toolchain is broken. Two things it will save you:
+`uv`/`ruff` are often already installed but absent from `PATH` (use
+`python -m uv`), and behind a corporate proxy `uv sync` fails on *only* the two
+GitHub-hosted spaCy wheels because `SSL_CERT_FILE` **replaces** the trust root
+set with ~13 corporate certs — fix by concatenating a public bundle, not with
+`UV_NATIVE_TLS`. It also records the lint/test baselines so you don't chase
+pre-existing failures (`--select F` = 9; the bare `ruff check` count of ~1,388 is
+a ruff-version artifact, since only `line-length` is configured and `ruff` is
+unpinned).
+
+Current program of work: [docs/uplift-plan.md](docs/uplift-plan.md).
+
 Backend (from `agent/`, managed by `uv`):
 
 ```bash
