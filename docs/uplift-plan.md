@@ -65,13 +65,15 @@ browser plugin and the skill factory get the same treatment; loom gets assessed
 too; anything unused or useless gets proposed for removal; the UX is lifted and
 the backend is prepared to also serve a **native iOS app**.
 
-A previous planning pass produced a *macOS-native-first* program, which **the
-decisions below supersede**. Its verified findings and trap list are reused
-heavily and cited throughout. It lives on the **`dev-handover` branch**
-(`handover/`, 3,400 lines across 15 files, commits `06bb5fc`, `87dad48`,
-`0d211d8`, `46cfd20`) and is deliberately **not** on this branch — citations to
-`handover/*` below mean "read it there". Along with it sits a first-draft MLX
-provider that has **never been executed**, which is why it is not here either.
+A previous planning pass produced a *macOS-native-first* program, kept in
+`handover/` (3,400 lines across 15 files). **Its platform direction is
+superseded** by the decisions below — macOS-native-first is shelved in favour of
+web-UI-as-the-product — but its verified findings and trap list are reused
+heavily and cited throughout, and its MLX workstream has since been **built and
+verified on real hardware** by another developer (see the MLX note under
+[Verification](#verification)). So treat `handover/` as: trap list and
+architecture map still authoritative, `plan/` subfolder superseded except for
+MLX, which shipped.
 
 ### Decisions taken (owner, this session)
 
@@ -88,7 +90,7 @@ provider that has **never been executed**, which is why it is not here either.
 | Paid skills | **Delete the no-free-tier cluster** (HeyGen: `heygen-skills` + `hyperframes`; EnsembleData: both Instagram skills) — ~4,600 LOC. Free-tier ones (Tavily, NewsAPI, AlphaVantage, Finnhub) stay. |
 | Still open | Nothing blocking. |
 | Next milestone | **WS0 (absorb loom)**, chosen over a baseline-cleanup milestone. |
-| Branch | **Rebase the 4 uplift commits onto `main`**, dropping the inherited `handover/` folder and the never-executed MLX provider from this line of work. |
+| Branch | Rebase onto `main` and stay there. **Overtaken by events:** the first 4 uplift commits were merged to `main` (`6343aa6`) while another developer shipped the whole MLX workstream and verified it on hardware, so `handover/` and MLX are back — and keeping them is now right, not a compromise. |
 | npm / UI | **Not unblockable.** `403 DevMediaBlock` stands, so `npm run build` cannot run here. WS5 is deferred and every UI item becomes handoff-only. |
 
 ---
@@ -154,19 +156,30 @@ living in someone's temp directory.
 Ordered, with the reasoning for the order. Items 1–2 are hours-to-days; item 3
 is the milestone.
 
-### 1. Rebase onto `main` — **done**
+### 1. Rebase onto `main` — **done, then redone**
 
-`git rebase --onto main dev-handover uplift/assessment-and-baseline` replayed
-the 4 uplift commits cleanly onto `542bfb5` and dropped the 4 inherited ones
-(~7,100 lines: the superseded `handover/` plan and the unrun MLX provider).
-Nothing is lost — both stay reachable on `dev-handover`.
+First pass dropped the inherited `handover/` folder and the then-unexecuted MLX
+provider by rebasing `--onto main dev-handover`. That turned out to be the wrong
+basis within the hour: `main` had moved 25 commits, the first 4 uplift commits
+had already been merged into it (`6343aa6`), and another developer had built out
+the entire MLX workstream *and verified it on real hardware*. So the branch was
+rebased again onto the updated `origin/main` — git correctly skipped the 4
+already-merged commits by patch-id and replayed only the Tier-1 one. `handover/`
+and MLX are back, and that is now the right state.
 
-Worth knowing: the rebase **re-exposed a real defect**, because dropping
-`06bb5fc` also dropped its doc fix. On `main`, `docs/features.md` still
-documented the deleted `features.py` subscription gating as *live*, and
-`CLAUDE.md` still told contributors to edit it. Both re-fixed here — see
-*Already landed*. A reminder that dropping a commit drops its fixes too, not
-just its direction.
+Two lessons worth keeping, both of which cost time here:
+
+**Dropping a commit drops its fixes, not just its direction.** Dropping
+`06bb5fc` ("macOS port plan … fix stale feature-flag docs") also dropped the
+*fix* bundled with the plan: on the first rebase, `docs/features.md` reverted to
+documenting the deleted `features.py` gating as live, and `CLAUDE.md` went back
+to telling contributors to edit it. Both had to be re-fixed, and both then
+conflicted on the second rebase.
+
+**Check `origin` before rebasing, not after.** `main` had gained 25 commits
+while this work was in flight, including a merge of this very branch. A
+`git fetch` first would have made the first rebase unnecessary and avoided both
+conflicts.
 
 ### 2. Land the Tier-1 data-integrity fixes as **their own commit, before WS0** — **done**
 
@@ -1215,6 +1228,18 @@ membership, not order, in `test_history_recall.py` once the cap is exempted.
 
 Replaces the dead planner and the nine ad-hoc model slots. No user-facing modes.
 
+> **Build on `smart_output_cap`, don't duplicate it.** `52f2be2` added
+> `overflow.smart_output_cap` (a per-model computed output cap — family ceiling
+> bounded by the window's reply room, used when
+> `[agent].default_max_output_tokens` is unset) plus `auto_continue_max`, which
+> silently resumes and stitches a truncated reply. It lives in `overflow.py`,
+> correctly honouring the "budget constants have exactly one home" invariant.
+> That is already half of what a role table needs: per-model output sizing. The
+> router should resolve *which model* per role and let `smart_output_cap` keep
+> deciding *how many output tokens* — two concerns, two homes. Also note MLX's
+> default cap moved 4096 → 16384 there, so local maintenance roles have real
+> headroom now.
+
 1. **One `ModelRouter`** with a declarative role table. Each role declares its
    **capability requirement** (tools / vision / long-context / strict-JSON) and
    an explicit **fallback chain**. Every existing slot becomes a row:
@@ -1723,9 +1748,9 @@ the stale-run reconcile — all three are sound and hard-won.
 pairing + APNs + web push, MCP client and server mode, `agent_delegate`, site
 credentials, vault history, vault import wizard, OCR, TTS, transcription, the
 skill wizard (it is alive — and WS5 promotes it out of the basement), GraphRAG
-retrieval, `local_llm/` and the MLX provider (unverified but the cheapest path
-to local maintenance models for WS2 — note it has **never been run**, per
-`handover/03-state-of-the-work.md`).
+retrieval, `local_llm/` and the MLX provider — **now verified on real hardware**
+and the cheapest path to the local maintenance models WS2 wants. See the
+MLX status note below.
 
 **One more thing to do in this milestone: retire the superseded plan.** The
 `handover/` folder (3,400 lines across 15 files) documents a macOS-native-first
@@ -1767,21 +1792,31 @@ in M7 rather than M5.
 
 ## Verification
 
-**Read this first.** This dev box has **no `uv`, no `agent/.venv`, and no
-`ui/node_modules`** (verified: `which uv` empty, both directories absent) — the
-same constraint that produced the handover's honest admission that its MLX
-implementation is "a reviewed draft that compiles," never executed. So:
+**Read this first.**
 
-- Nothing in this program can be verified here beyond `py_compile`, `ruff`-style
-  line limits, and reading. Every "verify" step below has to run on the owner's
-  machine.
-- The existing MLX provider on this branch (1,547 LOC across
-  `mlx_support.py`/`mlx_runtime.py`/`mlx_provider.py`, plus 3 test files) has
-  **never been run against a real model**, and `mlx_lm.tool_parsers`' entrypoint
-  symbol is still unpinned. If WS2 routes maintenance roles to a local model on
-  Apple Silicon, that is the dependency to validate first.
-- Establish **your own** baseline before judging anything, because 6 failures
-  are pre-existing at HEAD.
+- The **backend is fully verifiable** on this Windows box. The handover's "no
+  Python environment" was a `PATH`-and-certificates problem, not a real one:
+  `uv` and `ruff` were already installed but off `PATH`, and `uv sync` failed
+  only because `SSL_CERT_FILE` replaces the trust root set. 343 packages now
+  install and the suite runs. See
+  [`development-setup.md`](development-setup.md) §2.
+- **`ui/` is not verifiable here** and cannot be made so: npm is blocked by
+  corporate policy (`403 DevMediaBlock` on tarballs, while `npm ping` succeeds),
+  and `npm run build` is the only gate on 97.5k LOC. Every UI item is
+  handoff-only.
+- **MLX is no longer a draft.** The handover described it as "a reviewed draft
+  that compiles," never executed, with `mlx_lm.tool_parsers`' entrypoint
+  unpinned. Both are now resolved on `main`: `d33bb80` pins `parse_tool_call`
+  *verified against mlx-lm 0.32.2*, `a016114` (PR #22
+  `verify/mlx-real-hardware`) added Gemma 4 + Nemotron tool formats and fixed
+  the tool-args round-trip, `2138e0d` moved load and generation onto one
+  dedicated thread, `6857ef2` hardened real session-history render shapes and
+  added a stall timeout, and `6e2b142`/`7925812` shipped a models panel and a
+  unified on-device list. So WS2's "route maintenance roles to a cheap local
+  model" has a working runtime on Apple Silicon rather than a dependency to
+  validate first.
+- Establish **your own** baseline before judging anything — the numbers below
+  are Windows numbers and the residue is environmental.
 
 ```bash
 # Backend — the regression net that justifies keeping Python

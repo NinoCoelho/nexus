@@ -332,10 +332,11 @@ noticed. `manage_heartbeat` does the same job, imports correctly, and works.
 ## 5. Operating rules that have cost time before
 
 The seven below are the ones that bind day-to-day work. The fuller list, with
-per-incident detail, lives on the **`dev-handover` branch** at
-`handover/05-known-traps.md` — it is deliberately not on this branch, because
-the rest of that folder documents a macOS-native-first plan that
-[`uplift-plan.md`](uplift-plan.md) reverses. Read it there; don't merge it here.
+per-incident detail, is [`handover/05-known-traps.md`](../handover/05-known-traps.md)
+— still authoritative, and the highest value per minute in the repo. Note the
+rest of that folder documents a macOS-native-first plan whose *platform*
+direction [`uplift-plan.md`](uplift-plan.md) supersedes; the traps and the
+architecture map are unaffected.
 
 1. **Restart the daemon after any change under `agent/src`** before treating a
    live report as a code bug: `uv run nexus daemon stop && uv run nexus daemon
