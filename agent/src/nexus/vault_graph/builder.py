@@ -53,7 +53,7 @@ def _build_full() -> GraphData:
                 continue
             md_files.append(p)
 
-    path_set: set[str] = {str(p.relative_to(root_real)) for p in md_files}
+    path_set: set[str] = {p.relative_to(root_real).as_posix() for p in md_files}
     stem_map: dict[str, list[str]] = {}
     for p in path_set:
         stem_map.setdefault(Path(p).stem, []).append(p)
@@ -71,7 +71,7 @@ def _build_full() -> GraphData:
     nodes: list[GraphNode] = []
     contents: dict[str, str] = {}
     for p in sorted(md_files):
-        rel = str(p.relative_to(root_real))
+        rel = p.relative_to(root_real).as_posix()
         size = p.stat().st_size
         try:
             content = p.read_text(encoding="utf-8", errors="replace")

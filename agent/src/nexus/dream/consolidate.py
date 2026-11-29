@@ -103,7 +103,7 @@ def _load_memory_files(memory_dir: Path) -> list[dict[str, str]]:
     for md_file in sorted(memory_dir.rglob("*.md")):
         try:
             content = md_file.read_text(encoding="utf-8")
-            rel = str(md_file.relative_to(memory_dir))
+            rel = md_file.relative_to(memory_dir).as_posix()
             files.append({"path": rel, "content": content})
         except Exception:
             log.warning("dream/consolidate: failed to read %s", md_file, exc_info=True)

@@ -44,6 +44,24 @@ Two claims from the earlier `handover/` plan are **wrong** and corrected below:
 the skill wizard is alive (not dead), and the `chrome-devtools` skill does not
 over-promise network/console actions.
 
+## Already landed on `uplift/assessment-and-baseline`
+
+Small, verified fixes made while establishing the environment — none of them
+start a workstream, but three were real bugs. See
+[`development-setup.md`](development-setup.md) for the measurements.
+
+| Fix | Why it mattered |
+|---|---|
+| `.as_posix()` at **13** vault-layer sites (`vault.py`, `vault_index*.py`, `vault_search.py`, `vault_graph/builder.py`, `vault_history.py`, `tools/ocr_tool.py`, `dream/*`) | `str(path.relative_to(root))` emits OS-native separators, so on Windows the vault produced `archive\receipt.jpg` where the API, the FTS index, `vault://` links and the UI tree all expect `/`. **Resolved 32 of 48 test failures.** No-op on POSIX. |
+| `newline=""` in `vault_csv._write_all` | `csv.writer` already emits `\r\n`; text-mode translation made it `\r\r\n`, so a 3-row CSV read back as 7 and DuckDB could not sniff the dialect. **Silent corruption of any CSV the user edited** on Windows. |
+| `encoding="utf-8"` in `tests/test_probes.py` | The probe byte-identity test — the thing guaranteeing CDP and the side panel perceive identically — decoded `probes.js` with the platform default, so an em dash became `U+FFFD` and the test failed on every non-UTF-8 machine. The guarantee was unenforced, not merely unverified. (WS4 item 8.) |
+| `import "./DatabaseSchemaView.css"` | The ER-diagram view rendered unstyled; the stylesheet existed and nothing imported it. **Unverified by `tsc`** — npm is policy-blocked here. |
+| `CLAUDE.md` + `docs/development-setup.md` | Setup, the real Windows baselines, and the traps. |
+
+**Not started: WS0's 585-import rewrite.** Deliberately held until there was a
+trustworthy pass/fail baseline to diff against, which is the whole reason M1
+comes first. The codemod is staged and the keep/drop lists are settled.
+
 ## Context
 
 Nexus is a self-hosted personal agent platform: a Python/FastAPI backend

@@ -60,7 +60,7 @@ def write_journal(
 
     path.write_text(content, encoding="utf-8")
     try:
-        return str(path.relative_to(vault_root()))
+        return path.relative_to(vault_root()).as_posix()
     except ValueError:
         return f"dreams/{today}.md"
 

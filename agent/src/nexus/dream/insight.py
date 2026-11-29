@@ -173,7 +173,7 @@ def _load_memory_summaries(*, limit: int = 10) -> list[dict[str, str]]:
             continue
         try:
             content = md_file.read_text(encoding="utf-8")[:300]
-            rel = str(md_file.relative_to(memory_dir).with_suffix(""))
+            rel = md_file.relative_to(memory_dir).with_suffix("").as_posix()
             notes.append({"key": rel, "preview": content})
         except Exception:
             continue

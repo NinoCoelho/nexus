@@ -461,7 +461,7 @@ def _list_tracked_under(rel: str) -> set[str]:
         out: set[str] = set()
         for sub in full.rglob("*"):
             if sub.is_file():
-                out.add(str(sub.relative_to(vr)))
+                out.add(sub.relative_to(vr).as_posix())
         return out
     return set()
 

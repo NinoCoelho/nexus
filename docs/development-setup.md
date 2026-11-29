@@ -147,7 +147,61 @@ Establish your own before judging any change. Known-good values at
 | `ruff check src tests --select F` | **9** | the number that matters — pyflakes, i.e. undefined names and unused imports |
 | `ruff check src tests --select E` | 730 | **723 are `E501`** (line > 100) |
 | `ruff check src tests` (no select) | 1,388 | see the warning below |
-| `uv run pytest --ignore=tests/live` | ~1,983 pass / 6 fail | the 6 are pre-existing; `test_server_sse` yolo and `test_anthropic_oauth_headers` are known |
+| `uv run pytest --ignore=tests/live` | see below | **the "6 pre-existing failures" figure in earlier notes is a macOS number** |
+
+### The test suite on Windows
+
+Measured on this box at `46cfd20`: **48 failed, 2119 passed, 21 skipped** in
+25 minutes — not 6 failures. Do not take that as rot, and do not take it as
+acceptable either: **32 of the 48 were one real portability bug** (see §3.1),
+now fixed. After the fixes in this branch the expected Windows baseline is
+**~14 failed / ~2153 passed**, and the residue is environmental:
+
+| Residual failure | Cause |
+|---|---|
+| `test_folder_graph_storage::test_normalize_resolves_symlinks` | `OSError [WinError 1314]` — creating a symlink needs Administrator or Developer Mode. Enable Developer Mode or expect it to fail. |
+| `test_vault_watch::test_external_write_gets_indexed_and_published` | watchdog debounce timing |
+| `test_sandbox::test_run_sandbox_numpy_available` | `numpy` ships in the `ocr` extra only |
+| skills venv warnings (`WinError 2`) | `registry.py:324` cannot find a Python to build seeded skill venvs; noisy but not a failure |
+
+Run the suite **before** your first change and diff against your own number.
+25 minutes is long enough that it is worth scoping to the affected files while
+iterating (`pytest tests/test_vault_*.py -q`) and running the whole thing only
+before pushing.
+
+### 3.1 The portability bug behind 32 of those failures
+
+`str(path.relative_to(root))` yields **OS-native separators**, so on Windows the
+vault layer produced `archive\receipt.jpg` where every consumer expects
+`archive/receipt.jpg`. Thirteen sites did this against only two that correctly
+used `.as_posix()`, including:
+
+- `vault.py:62` — the **tree listing** the UI and iOS consume
+- `vault_index.py`, `vault_search.py`, `vault_index_rebuild.py` — FTS index
+  keys and link resolution, so the index stored backslash paths while the API
+  and `vault://` links use forward slashes
+- `vault_graph/builder.py` — link-graph node ids
+- `tools/ocr_tool.py:140` — told the agent to "pass the full vault-relative
+  path" while handing it a backslash path that is not one
+
+This was never a test artifact: vault paths are forward-slash by convention
+(CLAUDE.md's `vault://path` rule), so on Windows the product was emitting paths
+its own tools could not resolve. All thirteen now use `.as_posix()`, which is
+identical to `str()` on POSIX and therefore a no-op off Windows.
+
+**If you add a path-to-string conversion, use `.as_posix()`.** A grep guard is
+worth adding to CI:
+`grep -rn "str([a-z_]*\.relative_to(" src/nexus` must stay empty.
+
+### 3.2 CSV editing corrupted files on Windows
+
+`vault_csv._write_all` built its text with `csv.writer` — whose dialect already
+terminates lines with `\r\n` — and then called `full.write_text(...)` **without
+`newline=""`**, so text-mode translation turned every `\n` into `\r\n` again and
+each line ended `\r\r\n`. Effects: a 3-row file read back as **7 rows**, and
+DuckDB could not sniff the dialect at all (`InvalidInputException`). Any CSV the
+user edited was silently corrupted. Fixed; the reads already passed
+`newline=""`, only the write was missing it.
 
 **The 1,388 figure is a version artifact, not rot.** `agent/pyproject.toml`
 configures only `line-length = 100` under `[tool.ruff]` — there is no
