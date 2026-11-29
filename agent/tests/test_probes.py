@@ -16,10 +16,18 @@ from nexus.browser.probes import PROBES_JS, probe_expression
 
 def test_probes_sync_with_extension() -> None:
     """The canonical Python copy must match the extension bundle byte-for-byte
-    so CDP and the side panel perceive identically."""
+    so CDP and the side panel perceive identically.
+
+    ``encoding="utf-8"`` is load-bearing: probes.js contains non-ASCII text
+    (an em dash in a comment), so a bare ``read_text()`` decodes it with the
+    platform default — cp1252 on a stock Windows box — and the em dash arrives
+    as U+FFFD. That made this test fail everywhere the default encoding is not
+    UTF-8, which meant the byte-identity guarantee it exists to enforce was
+    silently unenforced on those machines rather than merely unverified.
+    """
     ext = Path(__file__).resolve().parents[2] / "chrome" / "probes.js"
     assert ext.exists(), f"extension probes missing at {ext}"
-    assert PROBES_JS == ext.read_text()
+    assert PROBES_JS == ext.read_text(encoding="utf-8")
 
 
 def test_probe_expression_builds_dispatcher_call() -> None:

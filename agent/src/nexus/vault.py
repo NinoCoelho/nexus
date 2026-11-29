@@ -59,7 +59,7 @@ def list_tree() -> list[Entry]:
                 continue
             if child.name in _SKIP_DIRS:
                 continue
-            rel = str(child.relative_to(root_real))
+            rel = child.relative_to(root_real).as_posix()
             if child.is_dir() and not child.is_symlink():
                 entries.append(Entry(path=rel, type="dir"))
                 _walk(child)
@@ -322,7 +322,7 @@ def delete(rel_path: str, recursive: bool = False) -> None:
             root_real = Path(os.path.realpath(root))
             for sub in full.rglob("*"):
                 if sub.is_file():
-                    removed_rel.append(str(sub.relative_to(root_real)))
+                    removed_rel.append(sub.relative_to(root_real).as_posix())
             shutil.rmtree(full)
         else:
             full.rmdir()  # raises if non-empty

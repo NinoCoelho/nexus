@@ -200,7 +200,7 @@ def rebuild_from_disk(full: bool = False) -> int:
             indexed_total = 0
             for fp in files:
                 try:
-                    rel = str(fp.relative_to(vault_root))
+                    rel = fp.relative_to(vault_root).as_posix()
                     disk_paths.add(rel)
                     st = fp.stat()
                     if not full:

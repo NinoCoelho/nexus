@@ -137,7 +137,7 @@ def _resolve_with_fallback(rel_path: str) -> tuple[Path | None, str | None]:
         if len(matches) == 1:
             return matches[0], None
         if len(matches) > 1:
-            rels = sorted(str(p.relative_to(root)) for p in matches)
+            rels = sorted(p.relative_to(root).as_posix() for p in matches)
             return None, (
                 f"no such file: {rel_path}. Multiple matches: "
                 f"{', '.join(rels)} — pass the full vault-relative path."

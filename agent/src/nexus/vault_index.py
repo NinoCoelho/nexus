@@ -148,7 +148,7 @@ def reindex_file(path: str, body: str, frontmatter: dict[str, Any] | None) -> No
                     try:
                         resolved_real = resolved.resolve()
                         if resolved_real.is_relative_to(vault_root) and resolved_real.is_file():
-                            link_paths.add(str(resolved_real.relative_to(vault_root)))
+                            link_paths.add(resolved_real.relative_to(vault_root).as_posix())
                     except OSError:
                         pass
 

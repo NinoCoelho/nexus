@@ -577,7 +577,13 @@ def _write_all(full: Path, header: list[str], rows: list[list[str]]) -> None:
     writer.writerow(header)
     for row in rows:
         writer.writerow(row)
-    full.write_text(buf.getvalue(), encoding="utf-8")
+    # ``newline=""`` is load-bearing on Windows. ``csv.writer`` already emits
+    # its dialect's terminator (``\r\n`` by default), so writing in text mode
+    # with newline translation turns every ``\n`` into ``\r\n`` again and the
+    # file ends up with ``\r\r\n`` per line. That showed up as phantom blank
+    # rows (a 3-row file reading back as 7) and as DuckDB failing to sniff the
+    # dialect at all — i.e. silent corruption of any CSV the user edited.
+    full.write_text(buf.getvalue(), encoding="utf-8", newline="")
 
 
 def _publish_indexed(rel_path: str) -> None:

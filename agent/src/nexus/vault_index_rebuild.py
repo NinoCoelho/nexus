@@ -58,7 +58,7 @@ def rebuild_from_disk(
                 if any(part.startswith(".") for part in rel_parts):
                     continue
                 try:
-                    rel = str(fp.relative_to(vault_root))
+                    rel = fp.relative_to(vault_root).as_posix()
                     disk_paths.add(rel)
                     st = fp.stat()
                     if not full:
@@ -106,7 +106,7 @@ def rebuild_from_disk(
                             resolved = (src_full.parent / dest).resolve()
                             if resolved.is_relative_to(vault_root) and resolved.is_file():
                                 try:
-                                    to_path = str(resolved.relative_to(vault_root))
+                                    to_path = resolved.relative_to(vault_root).as_posix()
                                 except ValueError:
                                     pass
                         if to_path and to_path != rel:
