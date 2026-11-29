@@ -155,8 +155,10 @@ Measured on this box at `46cfd20`: **48 failed, 2119 passed, 21 skipped** in
 25 minutes — not 6 failures. Do not take that as rot, and do not take it as
 acceptable either: **32 of the 48 were one real portability bug** (see §3.1).
 
-**Windows baseline after the fixes on this branch: 14 failed, 2153 passed,
-21 skipped** (22m54s). Measured, not projected. The residue, all of it
+**Windows baseline on this branch: 20 failed, 2223 passed, 23 skipped**
+(23m03s), of 2254 collected. Measured, not projected. The count moved
+because `main` restored the 80 MLX tests and added `test_output_cap.py`;
+earlier figures in this file's history are not comparable. The residue, all of it
 environmental or flaky:
 
 | Residual failure(s) | Cause |
@@ -167,8 +169,43 @@ environmental or flaky:
 | `test_sandbox::test_run_sandbox_numpy_available` | `numpy` ships in the `ocr` extra only |
 | `test_pairing::test_middleware_accepts_rotated_token_without_restart` | **flaky, not broken.** Passes 3/3 in isolation. The middleware reloads `~/.nexus/client_token` on an **mtime check**, and filesystem timestamp granularity plus suite load means a rotate inside one tick is missed. Re-run it alone before believing it. |
 | `test_vault_watch::test_external_write_gets_indexed_and_published` | watchdog debounce timing |
-| `test_capability_probe`, `test_heartbeat_bootstrap`, `test_site_credentials`, `test_telegram::test_vf_callback_sends_document`, `test_trigger_tool::test_trigger_info_lists_triggers` | one each; not yet triaged |
+| `test_mlx_import` ×7 | symlink-based import-in-place. Same `WinError 1314` privilege as above, for a macOS-targeted feature. Fails 7/7 deterministically, so it is the environment, not a flake. |
+| `test_heartbeat_bootstrap::TestQuarantineRecovery::test_opener_recovers_with_heartbeat_store` | **a real Windows bug, not noise** — see §5 below. |
+| `test_capability_probe::test_reprobe_bypasses_backoff` | "probe drain did not settle" — async timing under load |
+| `test_site_credentials`, `test_telegram::test_vf_callback_sends_document` | one each; not yet triaged |
+| `test_server_sse` ×3 | load flakes — they pass in isolation and come and go between runs. Present at 22-failure runs, absent at 20. |
 | skills venv warnings (`WinError 2`) | `registry.py:324` cannot find a Python to build seeded skill venvs; noisy, not a failure |
+
+`test_trigger_tool::test_trigger_info_lists_triggers` used to be in this list.
+It is fixed: its own `_entries` stub used `os.path.relpath`, so the fixture
+violated the posix contract the real `list_tree` guarantees and the test was
+failing against correct product code.
+
+### 3.4 Open: heartbeat self-heal does not heal on Windows
+
+`test_heartbeat_bootstrap::TestQuarantineRecovery` fails with
+`sqlite3.DatabaseError: file is not a database`, which means quarantine did not
+succeed across all three attempts. Traced, not yet fixed:
+
+`HeartbeatStore.__init__` (loom `heartbeat/store.py:37-41`) does
+`sqlite3.connect(...)` and *then* `PRAGMA journal_mode=WAL`. SQLite reads the
+header lazily, so the connect succeeds and the PRAGMA raises — leaving
+`__init__` with `self._db` **open and unreferenced**. Nothing ever closes it, so
+on Windows the file lock persists; `_quarantine_db`'s `rename` *and* its
+`unlink` fallback both fail, and both are swallowed by `except OSError: pass`.
+`_open_heartbeat_store` then re-opens the same corrupt file three times and
+re-raises.
+
+Net effect on Windows: **the heartbeat self-heal does not heal**, so the
+scheduler stays dead — exactly the "138 silent failures / #1 bootstrap killer"
+scenario the code exists to prevent. CLAUDE.md lists that self-healing as a
+do-not-regress invariant.
+
+Fix shape: pre-validate the file with a throwaway connection and
+`PRAGMA quick_check`, closing it before quarantining, so the handle is always
+ours to release — and stop `_quarantine_db` swallowing both failures silently.
+The root cause is in loom's `__init__`, which WS0 vendors, so after that it is
+fixable in-tree.
 
 Rule of thumb: a failure that disappears when you run its file alone is load
 or timing, not your change. `test_pairing` is the known instance.
@@ -259,7 +296,7 @@ verify `nexus run` still works before "fixing" it.
 
 ---
 
-## 4. Known live bug: `manage_triggers` raises `NameError` on every call
+## 4. Fixed: `manage_triggers` raised `NameError` on every call
 
 Found while establishing the lint baseline; recorded here because it changes how
 you read the Workflows subsystem.
@@ -321,11 +358,17 @@ wired, without needing to construct a full registry or call the tool.
 exactly why the suite is green while the registered path is dead — a unit-test
 blind spot worth remembering when you add tools.
 
-**Do not fix it.** The agreed plan discontinues Workflows entirely
-([`uplift-plan.md`](uplift-plan.md) WS7), and `trigger_tool.py` goes with it.
-The bug is useful as evidence: the agent-facing trigger surface never worked,
-which plausibly explains both the single commit in 90 days and why nobody
-noticed. `manage_heartbeat` does the same job, imports correctly, and works.
+**Now fixed** — one line, adding the three handlers to that import. The original
+call was to leave it, since the agreed plan discontinues Workflows entirely
+([`uplift-plan.md`](uplift-plan.md) WS7) and `trigger_tool.py` goes with it. That
+was reversed for a specific reason: `tests/test_registry_wiring.py` flags exactly
+these three names, and **a guard test that is permanently red is worthless** — it
+stops being a signal. `ruff --select F` went 9 → 6 as a result.
+
+The bug remains useful as evidence: the agent-facing trigger surface never
+worked, which plausibly explains both the single commit in 90 days and why
+nobody noticed. `manage_heartbeat` does the same job, imports correctly, and
+works — which is why discontinuing Workflows costs nothing here.
 
 ---
 

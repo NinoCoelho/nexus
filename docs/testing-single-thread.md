@@ -27,8 +27,11 @@ npm install
 npm run build                                 # tsc — THIS HAS NEVER RUN
 ```
 
-**Expected Windows baseline** (from `development-setup.md`): 22 failed / 2210
-passed / 23 skipped. All 22 are environmental or flaky — fastembed/ONNX blocked
+**Measured Windows baseline with these changes: 20 failed / 2223 passed / 23
+skipped** (23m03s), against 22 failed / 2210 passed before them. The delta
+reconciles exactly: the three `test_server_sse` load flakes happened to pass
+this run, the `test_pairing` mtime flake happened to fail, and +13 passed is 11
+new tests plus those three minus that one. No regressions. All 22 are environmental or flaky — fastembed/ONNX blocked
 by the proxy (3), real Chrome needed (2), `os.symlink` privilege (8: 1 in
 `test_folder_graph_storage` + 7 in `test_mlx_import`), `numpy` in the `ocr`
 extra (1), watchdog timing (1), `test_server_sse` load flakes (3, they pass in
