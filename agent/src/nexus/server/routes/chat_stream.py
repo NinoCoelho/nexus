@@ -191,6 +191,30 @@ async def chat_stream_route(
     # ``model: "auto"`` are coerced to "use the configured default".
     resolved_model_id = req.model if req.model and req.model != "auto" else ""
 
+    # Per-bot model pin: ``projects.model`` beats the composer's passive
+    # seed (default/last-used) but loses to an explicit different pick —
+    # see ``resolve_model_with_bot_pin``. The pre-turn gate, the runner's
+    # chosen model and the runtime all budget/run on this one id.
+    if session.project_id:
+        try:
+            from ...agent.bots import resolve_model_with_bot_pin
+            from ...config_file import load_cached
+            from ..project_store import ProjectStore
+
+            _project = await asyncio.to_thread(
+                ProjectStore(store._db_path).get, session.project_id
+            )
+            if _project is not None:
+                _cfg = load_cached()
+                resolved_model_id = resolve_model_with_bot_pin(
+                    resolved_model_id,
+                    getattr(_project, "model", ""),
+                    default_model=getattr(_cfg.agent, "default_model", ""),
+                    last_used_model=getattr(_cfg.agent, "last_used_model", ""),
+                )
+        except Exception:  # noqa: BLE001 — override resolution is best-effort
+            log.debug("per-bot model pin lookup failed", exc_info=True)
+
     _resume_loom_msgs: list | None = None
     if req.resume_working_messages_json:
         from ...agent.llm import ChatMessage as _LCM
@@ -294,7 +318,7 @@ async def chat_stream_route(
                 "trace": [],
                 "skills_touched": [],
                 "iterations": 0,
-                "messages": list(pre_turn_history),
+                "messages": None,
                 "usage": {"input_tokens": 0, "output_tokens": 0, "tool_calls": 0, "model": resolved_model_id},
             }) + "\n"
             return
@@ -362,7 +386,7 @@ async def chat_stream_route(
                 "trace": [],
                 "skills_touched": [],
                 "iterations": 0,
-                "messages": list(pre_turn_history),
+                "messages": None,
                 "usage": {"input_tokens": 0, "output_tokens": 0, "tool_calls": 0, "model": resolved_model_id},
             }) + "\n"
             return

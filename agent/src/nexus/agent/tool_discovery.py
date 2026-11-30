@@ -161,6 +161,29 @@ def _surface_filtered(names: set[str]) -> set[str]:
     return names
 
 
+def advertised_spec_names() -> set[str]:
+    """Public read of the advertised set — core + session-sticky, surface-filtered.
+
+    Pure read: installs nothing and mutates nothing, so callers that run
+    before (or without) :func:`install_tool_discovery` — the per-call
+    overhead measurement, telemetry — still see the set the provider *would*
+    see. Returns an **empty set when progressive disclosure is disabled by
+    config**, which callers must treat as "no filtering": the provider really
+    does see every schema then. An unreadable config filters to the core set
+    (the safe direction — under-counting the overhead costs an early
+    compaction, over-counting it refuses every turn).
+    """
+    try:
+        from ..config_file import load_cached
+
+        agent_cfg = getattr(load_cached(), "agent", None)
+    except Exception:  # noqa: BLE001 — unreadable config filters to core
+        agent_cfg = None
+    if agent_cfg is not None and not bool(getattr(agent_cfg, "tool_discovery", False)):
+        return set()
+    return _surface_filtered(_advertised_names())
+
+
 def _record_discovery(names: list[str]) -> None:
     """Session-sticky advertisement (no-op in pure mode)."""
     if _MODE != "sticky" or not names:

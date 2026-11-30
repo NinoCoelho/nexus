@@ -201,3 +201,36 @@ def test_bare_search_returns_directory(discovery) -> None:
     assert out["ok"] is True
     entry = {d["name"]: d["blurb"] for d in out["directory"]}
     assert "kanban_manage" in entry and entry["kanban_manage"]
+# ── advertised_spec_names (public pure read) ───────────────────────────────
+
+
+def test_advertised_spec_names_reflects_core_minus_surface(discovery) -> None:
+    names = tool_discovery.advertised_spec_names()
+    assert "vault_read" in names  # core
+    assert "kanban_manage" not in names  # not core, no sticky discovery yet
+    # The default test surface is not chrome-extension, so `page` is filtered.
+    assert "page" not in names
+
+
+def test_advertised_spec_names_empty_when_discovery_disabled(monkeypatch) -> None:
+    import nexus.config_file as config_file
+
+    class _Cfg:
+        agent = _AgentCfg(on=False)
+
+    monkeypatch.setattr(config_file, "load_cached", lambda: _Cfg(), raising=False)
+    assert tool_discovery.advertised_spec_names() == set()
+
+
+def test_advertised_spec_names_filters_to_core_on_unreadable_config(monkeypatch) -> None:
+    """Unreadable config filters to the core set — the safe direction:
+    under-counting the overhead costs an early compaction, over-counting it
+    refuses every turn."""
+    import nexus.config_file as config_file
+
+    def _boom():
+        raise RuntimeError("config mid-rewrite")
+
+    monkeypatch.setattr(config_file, "load_cached", _boom, raising=False)
+    names = tool_discovery.advertised_spec_names()
+    assert names == (tool_discovery._DEFAULT_CORE - {"page"})
