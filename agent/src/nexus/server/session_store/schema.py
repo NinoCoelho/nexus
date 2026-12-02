@@ -298,6 +298,15 @@ def _ensure_bot_columns(db) -> None:
         db.execute("ALTER TABLE projects ADD COLUMN handle TEXT NOT NULL DEFAULT ''")
     if "model" not in cols:
         db.execute("ALTER TABLE projects ADD COLUMN model TEXT NOT NULL DEFAULT ''")
+    if "main_session_id" not in cols:
+        # One endless thread per bot. Empty string means "not adopted yet";
+        # ``SessionStore.main_session_for_bot`` is self-healing and adopts the
+        # most recent visible chat on first use, so an empty or dangling
+        # pointer can never brick a bot (``delete(session_id)`` is
+        # user-reachable, so dangling is a normal state, not a corruption).
+        db.execute(
+            "ALTER TABLE projects ADD COLUMN main_session_id TEXT NOT NULL DEFAULT ''"
+        )
     db.commit()
 
     import re as _re
@@ -424,6 +433,15 @@ def init_fts(loom_store: LoomSessionStore) -> None:
     _ensure_bot_columns(db)
     _ensure_reasoning_content_column(db)
     _ensure_message_origin_column(db)
+    # One endless thread per bot. Idempotent: it only touches bots whose
+    # main_session_id is still empty, so it runs once and no-ops thereafter.
+    # Never fatal — a store that can't be migrated must still boot.
+    try:
+        from .migrate_single_thread import adopt_main_threads
+
+        adopt_main_threads(db)
+    except Exception:  # noqa: BLE001
+        log.exception("single-thread adoption failed; chats remain as they were")
     # Backfill FTS for existing messages when the table was just created.
     if not fts_existed:
         msg_count = db.execute("SELECT COUNT(*) FROM messages").fetchone()[0]

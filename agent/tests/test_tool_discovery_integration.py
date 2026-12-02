@@ -67,9 +67,18 @@ def test_real_registry_hides_domain_tools_and_renders_catalog(
     # Core keeps the everyday primitives…
     for expected in ("terminal", "ask_user", "vault_read", "vault_write",
                      "skills_list", "skill_view", "spawn_subagents",
-                     "context_status", "fork_session", "history_recall",
+                     "context_status", "history_recall",
                      "tool_search"):
         assert expected in advertised, expected
+
+    # fork_session is gone entirely. With one endless thread per bot its one
+    # unique capability (carry a summary into a fresh window) *is* continuous
+    # compaction, and isolated work in a clean context is spawn_subagents.
+    # It must be absent from BOTH the advertised set and the registry —
+    # removing it from only the core set would leave it tool_search-
+    # discoverable, which is worse than either.
+    assert "fork_session" not in advertised
+    assert "fork_session" not in registry._handlers
     # …and hides the per-domain tools.
     for hidden in ("kanban_manage", "ocr_image", "calendar_manage",
                    "dashboard_manage", "visualize_table", "nexus_kb_search"):

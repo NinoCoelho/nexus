@@ -80,7 +80,8 @@ async def list_cookies() -> list[dict[str, Any]]:
     results: list[dict[str, Any]] = []
     for f in sorted(COOKIE_DIR.glob("*.cookies.txt")):
         domain = f.stem.rsplit(".cookies", 1)[0]
-        line_count = sum(1 for line in f.read_text().splitlines() if line and not line.startswith("#"))
+        lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+        line_count = sum(1 for line in lines if line and not line.startswith("#"))
         results.append({"domain": domain, "count": line_count, "file": str(f)})
     return results
 

@@ -9,7 +9,11 @@
 > live behind `#/advanced/*` routes instead. The `ui_mode` field survives in
 > `server/settings.py` for compatibility, but nothing reads it.
 >
-> Do not add feature gating by editing `features.py` — it does not exist.
+> **Do not add feature gating by editing `features.py` — it does not exist.**
+
+What remains below is the only written record of the native iOS client's chat
+UX, which is worth keeping. Note it is itself out of date in the *opposite*
+direction: both items under "Roadmap" now ship.
 
 ## Native iOS Client (chat UX state)
 
@@ -62,8 +66,18 @@ UX phases 0–1 — everything below is verified against the source.
   Both replace hand-rolled `URLSession` calls that duplicated the Bearer
   header and swallowed transport/auth errors.
 
-### Roadmap (planned, not implemented)
 
-- **Rich content-part rendering** — inline images / PDFs / audio in chat
-  bubbles (multi-part messages currently render as `📎 <path>` text lines).
-- **Voice** — speech input and spoken message playback.
+### Roadmap — both now shipped
+
+Kept for history. Each was listed as "planned, not implemented" and both have
+since landed:
+
+- **Rich content-part rendering** — shipped as
+  `ios/Nexus/Features/PartViews.swift` (723 LOC): inline images, PDFs and audio
+  in chat bubbles, with a disk cache for vault attachments.
+- **Voice** — shipped as `ios/Nexus/Features/Voice.swift` (503 LOC): speech
+  input and spoken message playback.
+
+For the current gap list — what the iOS client still does *not* do, and what the
+server would have to add for it — see
+[`uplift-plan.md`](uplift-plan.md) (the "iOS coverage and gaps" section and WS6).

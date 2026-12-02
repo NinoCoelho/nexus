@@ -48,7 +48,7 @@ def note_path(host: str) -> Path:
 
 def read_note(url_or_host: str) -> str | None:
     try:
-        text = note_path(url_or_host).read_text()
+        text = note_path(url_or_host).read_text(encoding="utf-8")
     except OSError:
         return None
     return text if text.strip() else None
@@ -124,5 +124,5 @@ async def distill_and_save(
     if len(note) > NOTE_MAX_CHARS:
         note = note[:NOTE_MAX_CHARS] + "\n…[pruned]"
     path = note_path(host)
-    path.write_text(note + "\n")
+    path.write_text(note + "\n", encoding="utf-8")
     return path

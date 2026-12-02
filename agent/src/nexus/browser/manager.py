@@ -1370,7 +1370,7 @@ class BrowserManager:
     def _load_registry(self) -> dict[str, dict[str, Any]]:
         if self._registry is None:
             try:
-                self._registry = json.loads(self._registry_path.read_text())
+                self._registry = json.loads(self._registry_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 self._registry = {}
         return self._registry

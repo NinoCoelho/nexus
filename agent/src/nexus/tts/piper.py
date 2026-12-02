@@ -101,7 +101,7 @@ def _voice_sample_rate(voice: object, config_path: Path) -> int:
     if sr:
         return int(sr)
     try:
-        data = json.loads(config_path.read_text())
+        data = json.loads(config_path.read_text(encoding="utf-8"))
         return int(data["audio"]["sample_rate"])
     except (OSError, KeyError, ValueError, TypeError) as exc:
         raise TTSError(f"could not resolve sample rate from {config_path}: {exc}")

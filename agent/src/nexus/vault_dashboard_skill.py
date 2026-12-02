@@ -225,10 +225,10 @@ def sync_skill(folder: str, dashboard: dict[str, Any]) -> None:
     skill_dir.mkdir(parents=True, exist_ok=True)
 
     skill_md = skill_dir / "SKILL.md"
-    if skill_md.exists() and skill_md.read_text() == content:
+    if skill_md.exists() and skill_md.read_text(encoding="utf-8") == content:
         return
 
-    skill_md.write_text(content)
+    skill_md.write_text(content, encoding="utf-8")
 
     meta_path = skill_dir / ".meta.json"
     meta_path.write_text(json.dumps({
@@ -236,7 +236,7 @@ def sync_skill(folder: str, dashboard: dict[str, Any]) -> None:
         "authored_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
         "auto_generated": True,
         "source_folder": folder,
-    }, indent=2))
+    }, indent=2), encoding="utf-8")
 
 
 def delete_skill(folder: str) -> None:

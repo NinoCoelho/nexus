@@ -89,7 +89,10 @@ def resolve_targets(
         for v in stem_map.values():
             v.sort()
 
-    src_dir = str(Path(src_rel).parent)
+    # as_posix(), not str(): these strings are compared against the
+    # forward-slash keys in ``path_set``, so on Windows str() produced
+    # ``notes\sub\target.md`` and the relative-link branch below never matched.
+    src_dir = Path(src_rel).parent.as_posix()
     src_dir = "" if src_dir == "." else src_dir
 
     def _try(norm: str) -> str | None:
@@ -109,8 +112,8 @@ def resolve_targets(
                 if hit is not None:
                     break
         if hit is None and "/" in norm:
-            rel = str(Path(src_dir) / norm) if src_dir else norm
-            hit = _try(str(Path(rel)))
+            rel = (Path(src_dir) / norm).as_posix() if src_dir else norm
+            hit = _try(rel)
         if hit is None:
             stem = Path(norm).stem
             matches = stem_map.get(stem)

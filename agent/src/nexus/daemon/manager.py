@@ -183,34 +183,45 @@ class DaemonManager(DaemonDisplayMixin):
         # SQLite state — clear them before launching.
         self._kill_twins("pre-start")
 
-        cmd = [sys.executable, "-c", f"""
+        # Paths travel as argv, never interpolated into the source. A Windows
+        # path baked into a string literal makes `Path("C:\\Users\\...")` an
+        # invalid escape — `\U` is a Unicode escape, so the child died with
+        # `SyntaxError: 'unicodeescape'` and the parent reported only the
+        # generic "PID file not created" below, hiding the cause. `nexus daemon
+        # start` could not work on any Windows box. Same approach as
+        # tools/_sandbox.py.
+        bootstrap = """
 import sys
 import os
 import time
 from pathlib import Path
 
-os.environ["NEXUS_PORT"] = "{port}"
+os.environ["NEXUS_PORT"] = sys.argv[1]
 
-log_file = Path("{self.log_file}")
+log_file = Path(sys.argv[2])
 log_file.parent.mkdir(parents=True, exist_ok=True)
 
-pid_file = Path("{self.pid_file}")
-with open(pid_file, 'w') as f:
+pid_file = Path(sys.argv[3])
+with open(pid_file, 'w', encoding='utf-8') as f:
     f.write(str(os.getpid()))
 
-sys.stdout = open(log_file, 'a')
-sys.stderr = open(log_file, 'a')
+sys.stdout = open(log_file, 'a', encoding='utf-8', errors='replace')
+sys.stderr = open(log_file, 'a', encoding='utf-8', errors='replace')
 
 try:
     from nexus.main import main
     main()
 except Exception as e:
-    print(f"Daemon error: {{e}}", file=sys.stderr)
+    print(f"Daemon error: {e}", file=sys.stderr)
     raise
 finally:
     if pid_file.exists():
         pid_file.unlink()
-"""]
+"""
+        cmd = [
+            sys.executable, "-c", bootstrap,
+            str(port), str(self.log_file), str(self.pid_file),
+        ]
 
         try:
             if detach:

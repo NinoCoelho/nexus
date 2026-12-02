@@ -102,14 +102,19 @@ def save_flow(name: str, surface: str, steps: list[dict[str, Any]]) -> Path:
             },
             ensure_ascii=False,
             indent=1,
-        )
+        ),
+        # ensure_ascii=False above guarantees non-ASCII reaches the encoder,
+        # and these are scraped web form labels and typed values — so a bare
+        # write_text would encode them as cp1252 on Windows and raise
+        # UnicodeEncodeError on anything outside it.
+        encoding="utf-8",
     )
     return path
 
 
 def load_flow(name: str) -> dict[str, Any] | None:
     try:
-        return json.loads((flows_dir() / f"{_sanitize(str(name))}.json").read_text())
+        return json.loads((flows_dir() / f"{_sanitize(str(name))}.json").read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
 
@@ -118,7 +123,7 @@ def list_flows() -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for p in sorted(flows_dir().glob("*.json")):
         try:
-            f = json.loads(p.read_text())
+            f = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
         out.append(

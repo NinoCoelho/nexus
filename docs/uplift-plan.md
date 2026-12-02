@@ -44,24 +44,6 @@ Two claims from the earlier `handover/` plan are **wrong** and corrected below:
 the skill wizard is alive (not dead), and the `chrome-devtools` skill does not
 over-promise network/console actions.
 
-## Already landed on `uplift/assessment-and-baseline`
-
-Small, verified fixes made while establishing the environment — none of them
-start a workstream, but three were real bugs. See
-[`development-setup.md`](development-setup.md) for the measurements.
-
-| Fix | Why it mattered |
-|---|---|
-| `.as_posix()` at **13** vault-layer sites (`vault.py`, `vault_index*.py`, `vault_search.py`, `vault_graph/builder.py`, `vault_history.py`, `tools/ocr_tool.py`, `dream/*`) | `str(path.relative_to(root))` emits OS-native separators, so on Windows the vault produced `archive\receipt.jpg` where the API, the FTS index, `vault://` links and the UI tree all expect `/`. **Resolved 32 of 48 test failures.** No-op on POSIX. |
-| `newline=""` in `vault_csv._write_all` | `csv.writer` already emits `\r\n`; text-mode translation made it `\r\r\n`, so a 3-row CSV read back as 7 and DuckDB could not sniff the dialect. **Silent corruption of any CSV the user edited** on Windows. |
-| `encoding="utf-8"` in `tests/test_probes.py` | The probe byte-identity test — the thing guaranteeing CDP and the side panel perceive identically — decoded `probes.js` with the platform default, so an em dash became `U+FFFD` and the test failed on every non-UTF-8 machine. The guarantee was unenforced, not merely unverified. (WS4 item 8.) |
-| `import "./DatabaseSchemaView.css"` | The ER-diagram view rendered unstyled; the stylesheet existed and nothing imported it. **Unverified by `tsc`** — npm is policy-blocked here. |
-| `CLAUDE.md` + `docs/development-setup.md` | Setup, the real Windows baselines, and the traps. |
-
-**Not started: WS0's 585-import rewrite.** Deliberately held until there was a
-trustworthy pass/fail baseline to diff against, which is the whole reason M1
-comes first. The codemod is staged and the keep/drop lists are settled.
-
 ## Context
 
 Nexus is a self-hosted personal agent platform: a Python/FastAPI backend
@@ -83,10 +65,15 @@ browser plugin and the skill factory get the same treatment; loom gets assessed
 too; anything unused or useless gets proposed for removal; the UX is lifted and
 the backend is prepared to also serve a **native iOS app**.
 
-A previous planning pass on this branch (`handover/`, commits `06bb5fc`,
-`87dad48`, `0d211d8`, `46cfd20`) produced a *macOS-native-first* program. **That
-direction is superseded** by the decisions below, but its verified findings and
-trap list are reused heavily and are cited where relevant.
+A previous planning pass produced a *macOS-native-first* program, kept in
+`handover/` (3,400 lines across 15 files). **Its platform direction is
+superseded** by the decisions below — macOS-native-first is shelved in favour of
+web-UI-as-the-product — but its verified findings and trap list are reused
+heavily and cited throughout, and its MLX workstream has since been **built and
+verified on real hardware** by another developer (see the MLX note under
+[Verification](#verification)). So treat `handover/` as: trap list and
+architecture map still authoritative, `plan/` subfolder superseded except for
+MLX, which shipped.
 
 ### Decisions taken (owner, this session)
 
@@ -102,6 +89,158 @@ trap list are reused heavily and are cited where relevant.
 | Cookie extension | **Replaced by CDP export.** Keep `~/.nexus/cookies/` as the format; read cookies off the managed Chrome via `Network.getAllCookies`; delete `extension/` and its native-messaging host. |
 | Paid skills | **Delete the no-free-tier cluster** (HeyGen: `heygen-skills` + `hyperframes`; EnsembleData: both Instagram skills) — ~4,600 LOC. Free-tier ones (Tavily, NewsAPI, AlphaVantage, Finnhub) stay. |
 | Still open | Nothing blocking. |
+| Next milestone | **WS0 (absorb loom)**, chosen over a baseline-cleanup milestone. |
+| Branch | Rebase onto `main` and stay there. **Overtaken by events:** the first 4 uplift commits were merged to `main` (`6343aa6`) while another developer shipped the whole MLX workstream and verified it on hardware, so `handover/` and MLX are back — and keeping them is now right, not a compromise. |
+| npm / UI | **Not unblockable.** `403 DevMediaBlock` stands, so `npm run build` cannot run here. WS5 is deferred and every UI item becomes handoff-only. |
+
+---
+
+# Already landed
+
+Everything below is on this branch and verified. None of it starts a
+workstream; most of it is bugs found while making the environment and the
+baseline trustworthy. See [`development-setup.md`](development-setup.md) for the
+measurements.
+
+**Data-integrity and portability (Windows was never a working target):**
+
+| Fix | Why it mattered |
+|---|---|
+| `.as_posix()` at 13 vault-layer sites | `str(path.relative_to(root))` emits native separators; the vault produced `archive\note.md` where the API, FTS index, `vault://` links and UI tree all expect `/`. **Resolved 32 of 48 test failures.** |
+| `vault_search._norm_path`, `vault_index._norm_path` | The systemic survivor, missed by the first grep because `relative_to` and `str()` sat on different lines — and unconditional, since callers pass already-relative paths. These write `vault_fts.path` / `file_meta.path` while the *rebuild* paths write the same tables with `.as_posix()`: duplicate rows per file, deletes removing one spelling only (**removed files stayed searchable**), and `[[notes/foo]]` links that never resolved. |
+| `markdown_links.py:92,112` | Relative-link resolution built `notes\sub\target.md` candidates that never matched — silent backlink degradation with no error. |
+| `vault.write_file` + `vault_csv._write_all` → `newline=""` | `csv.writer` already emits `\r\n`; text-mode translation made it `\r\r\n`. A 3-row CSV read back as **7**, DuckDB could not sniff the dialect. Hit any CSV the user edited, and `ontology_store`'s `entity-types.csv` / `relations.csv` — GraphRAG's extraction quality knob. |
+| `daemon/manager.py` → paths via `argv` | **`nexus daemon start` could not work on any Windows box.** `Path("{self.pid_file}")` baked into generated source makes `C:\Users\…` an invalid `\U` escape → child died with `SyntaxError`, parent reported only "PID file not created". |
+| `encoding="utf-8"` at 11 sites | Platform default is cp1252 and the vault is largely Portuguese. Worst was `browser/flows.py`, where `ensure_ascii=False` *guarantees* non-ASCII reaches the encoder, on scraped form labels. |
+
+**Correctness:**
+
+| Fix | Why it mattered |
+|---|---|
+| `registry.py` trigger-handler import | `trigger` / `trigger_info` / `delete_trigger` raised `NameError` on **every** call and had never worked — the specs were imported, the handlers were not. I had planned to leave this (WS7 deletes Workflows), but a guard test that is permanently red is worthless, so the one-line import went in. |
+| `tests/test_probes.py` → `encoding="utf-8"` | The probe byte-identity guarantee keeping CDP and the side panel perceiving identically was *unenforced* on every non-UTF-8 machine, not merely unverified. |
+| `tests/test_trigger_tool.py` stub fidelity | The test's own `_entries` helper used `os.path.relpath`, so the stub violated the posix contract the real `list_tree` guarantees and failed against correct product code. A stub that does not honour its subject's contract. |
+| `import "./DatabaseSchemaView.css"` | ER-diagram view rendered unstyled. **Unverified by `tsc`** — npm is policy-blocked. |
+
+**Guardrails — worth more than the fixes, because they close the classes:**
+
+- `tests/test_portability_guards.py` — bans `str(x.relative_to(y))`, bans bare
+  `read_text`/`write_text` outside an explicit ASCII-safe allowlist, and pins
+  `newline=""` on the two CSV writers. Source-level greps **on purpose**: these
+  bugs are invisible on POSIX, so a behavioural test would pass on CI and on
+  every maintainer's machine while the defect shipped. Found 6 sites beyond the
+  ones I had already identified.
+- `tests/test_registry_wiring.py` — walks the **bytecode** of every nested
+  wrapper in `build_tool_registry` and asserts each `LOAD_GLOBAL` resolves. An
+  imported handler compiles to a closure load and is invisible; a missing one
+  compiles to a global load and is caught. Static by necessity: invoking every
+  registered tool would launch Chrome, shell out, write to the vault and block
+  on HITL. This is the check that would have caught the trigger bug, and it is
+  cheap insurance for WS0's 585 import rewrites.
+- `CLAUDE.md` conventions for `.as_posix()` and `encoding=`, plus the removal of
+  its instruction to edit `features.py` — a file deleted in `b4f6779`.
+
+**Docs:** `docs/features.md` rewritten (dead feature-flag section → removal
+banner; iOS chat-UX section kept, its "not implemented" roadmap corrected since
+both items ship). `docs/development-setup.md` and this plan added.
+
+**Not started: WS0's 585-import rewrite.** The codemod is committed at
+[`agent/scripts/ws0_vendor_loom.sh`](../agent/scripts/ws0_vendor_loom.sh) with
+the keep/drop lists encoded in it, so the vendoring is reproducible rather than
+living in someone's temp directory.
+
+---
+
+# Next steps
+
+Ordered, with the reasoning for the order. Items 1–2 are hours-to-days; item 3
+is the milestone.
+
+### 1. Rebase onto `main` — **done, then redone**
+
+First pass dropped the inherited `handover/` folder and the then-unexecuted MLX
+provider by rebasing `--onto main dev-handover`. That turned out to be the wrong
+basis within the hour: `main` had moved 25 commits, the first 4 uplift commits
+had already been merged into it (`6343aa6`), and another developer had built out
+the entire MLX workstream *and verified it on real hardware*. So the branch was
+rebased again onto the updated `origin/main` — git correctly skipped the 4
+already-merged commits by patch-id and replayed only the Tier-1 one. `handover/`
+and MLX are back, and that is now the right state.
+
+Two lessons worth keeping, both of which cost time here:
+
+**Dropping a commit drops its fixes, not just its direction.** Dropping
+`06bb5fc` ("macOS port plan … fix stale feature-flag docs") also dropped the
+*fix* bundled with the plan: on the first rebase, `docs/features.md` reverted to
+documenting the deleted `features.py` gating as live, and `CLAUDE.md` went back
+to telling contributors to edit it. Both had to be re-fixed, and both then
+conflicted on the second rebase.
+
+**Check `origin` before rebasing, not after.** `main` had gained 25 commits
+while this work was in flight, including a merge of this very branch. A
+`git fetch` first would have made the first rebase unnecessary and avoided both
+conflicts.
+
+### 2. Land the Tier-1 data-integrity fixes as **their own commit, before WS0** — **done**
+
+All six landed, plus three things the work turned up that were not in the plan:
+six further `encoding=` sites surfaced by the new guard, a test stub that
+violated the contract of the function it replaced, and the trigger-handler
+import (fixed after all — a permanently-red guard test is worthless). The
+original scoping below stands as the rationale.
+
+This is the one place I'd push back on "straight to WS0", and the reason is
+WS0's own verifiability rather than the bugs' urgency: **WS0's diff must be
+purely mechanical** — 585 import rewrites, zero behaviour change, so that
+"baseline unchanged" is a meaningful assertion. Mixing bug fixes into that diff
+destroys the only property that makes a 585-line refactor reviewable. So these
+land first, separately, and they are a day's work:
+
+| # | Fix | Why it can't wait |
+|---|---|---|
+| 1 | `vault_search._norm_path` (`:55-63`) and `vault_index._norm_path` (`:72-79`) → `.as_posix()` | **Persisted bad state.** Both end `return str(p)` on an *already-relative* path, so Windows writes `archive\receipt.md` into `vault_fts.path` and `file_meta.path` — while `vault_search.py:203` and `vault_index_rebuild.py:61` write the **same tables** with `.as_posix()`. Two writers, two spellings: duplicate rows per file, and the stale-row reaper (`vault_search.py:225`) deletes the backslash rows each rebuild and re-adds them on the next write. Also `vault.py:284/290` delete only one spelling, so **removed vault files stay searchable**, and `vault_index.py:135-138` feeds backslash keys into `resolve_targets`, so **every multi-segment `[[notes/foo]]` link silently fails to resolve.** Needs a code fix *plus* a one-time forced reindex, because shipped installs already hold mixed keys. |
+| 2 | `markdown_links.py:92,112-113` → `.as_posix()` | Independently breaks relative-link resolution: builds `notes\sub\target.md` candidates that never match. Degrades backlink quality with no error anywhere. |
+| 3 | `vault.py:205` → add `newline=""` | The same bug I fixed in `vault_csv`, sitting in **`vault.write_file`, the vault's primary write path**. Live victim: `agent/ontology_store.py:355-363` writes `entity-types.csv` / `relations.csv` through it via `csv.DictWriter`, and reads back with `newline=""` — so it sees the `\r\r\n` garbage. The ontology is the quality knob for GraphRAG extraction. |
+| 4 | `daemon/manager.py:186-213` → pass paths via `argv` | **`nexus daemon start` cannot work on any Windows box.** `:194` and `:197` interpolate `Path("{self.pid_file}")` into *generated Python source*, so `C:\Users\…` makes `\U` a Unicode escape → child dies with `SyntaxError: 'unicodeescape'`. The parent reports only "PID file not created" (`:251`), hiding it. A home dir starting `\n…` additionally injects a newline. The correct pattern is already in-tree at `tools/_sandbox.py:190`. |
+| 5 | ~9 genuinely risky `encoding=` omissions | `browser/flows.py:95-121` is the worst: `write_text(json.dumps(..., ensure_ascii=False))` — `ensure_ascii=False` *guarantees* non-ASCII reaches the platform encoder, on scraped web form labels. Then `browser/site_notes.py:51,127` (agent-written prose), `vault_dashboard_skill.py:228,231` (writes cp1252, read back as utf-8 at `skills/registry.py:193` → mojibake or `UnicodeDecodeError`), and `skills/registry.py:311` (bare `read_text()` while its sibling at `:193` passes `encoding`). |
+
+Then the two guardrails, which are worth more than the sweep itself because they
+would have caught **all** of the above plus both bugs already fixed:
+
+- A lint rule banning bare `read_text` / `write_text` / `open` without
+  `encoding=`, and the grep guard already in the docs
+  (`grep -rn "str([a-z_]*\.relative_to(" src/nexus` must stay empty).
+- A test asserting every path returned by a vault API satisfies
+  `"\\" not in path`.
+
+Deliberately **not** in scope: the ~59 cosmetic encoding sites (PIDs, ports, hex
+digests, `json.dumps` with default `ensure_ascii=True` — all ASCII-guaranteed),
+`os.chmod(0o600)` being a no-op on Windows (needs ACLs, or an accepted-risk
+note — it is a security gap, not corruption), and the POSIX-only
+browser-binary discovery (`browser/manager.py:93-115`, no Windows arm, so the
+whole browser toolchain returns `None` there — real, but it belongs in WS4).
+
+### 3. WS0 — absorb loom
+
+As chosen. Ready: the environment works, the baseline is measured (14 failed /
+2153 passed on Windows), the codemod is staged, and the keep/drop lists are
+settled. Add to WS0's test additions the **two registry guardrails** from the
+wiring audit (see WS0 step 7) — they protect exactly the kind of silent
+unwiring a 585-import rewrite could introduce.
+
+### What the npm decision changes
+
+With `npm run build` unavailable, **WS5 (web UX uplift) is deferred and every UI
+item is handoff-only.** Concretely: the 672 hardcoded colors, the 6 missing
+primitives, the `App.tsx` teardown, and WS7's ~4,930 LOC of dead-UI deletion all
+need a machine that can build. The one UI change already shipped
+(`DatabaseSchemaView.css` import) is flagged unverified in its commit.
+
+This also means the plan's **M5-before-M6 argument no longer binds**: it existed
+so WS5 wouldn't restyle `WorkflowFlow/` before deleting it. With WS5 deferred,
+the Workflows *backend* removal can proceed on its own schedule, and only the
+`ui/` half of that deletion waits. Backend workstreams — WS0, WS1, WS2, WS3, and
+the `browser/` half of WS4 — are unaffected and are where the effort should go.
 
 ---
 
@@ -139,16 +278,18 @@ Inside `agent/`: `loop/` 5,674 · `llm/` 3,370 · `folder_graph/` 1,298 ·
 - **`agent/src/nexus/server/session.py`** (in-memory session store, superseded
   by `session_store/`) — **zero importers** anywhere in `agent/src` or
   `agent/tests`. Pure dead weight.
-- **`docs/features.md`** is stale in **two** directions. Its first section
-  documents the deleted `features.py` and already carries a "removed" banner
-  (fixed in `06bb5fc`) — pure tombstone, and duplicated in CLAUDE.md. But the
-  rest of the file is substantive iOS chat-UX documentation whose
-  *"Roadmap (planned, not implemented)"* lists rich content-part rendering and
-  voice — **both of which now ship** (`ios/Nexus/Features/PartViews.swift` 723
-  LOC, `Voice.swift` 503 LOC). So it under-claims the client while
-  over-claiming a dead subsystem. **Correct it, do not delete it**; an earlier
-  draft of this plan said delete, which would have thrown away the only written
-  record of the iOS transcript/search/composer behaviour.
+- **`docs/features.md`** was stale in **two** directions — **now fixed on this
+  branch.** Its first 85 lines documented the `features.py` subscription gating
+  as *live* (deleted in `b4f6779`), while its last 56 lines are substantive iOS
+  chat-UX documentation whose *"Roadmap (planned, not implemented)"* listed
+  rich content-part rendering and voice — **both of which ship**
+  (`ios/Nexus/Features/PartViews.swift` 723 LOC, `Voice.swift` 503 LOC). It
+  over-claimed a dead subsystem and under-claimed the client at once. An
+  earlier draft of this plan said "delete it", which would have discarded the
+  only written record of the iOS transcript/search/composer behaviour; instead
+  the dead section is now a removal banner and the iOS section is kept and
+  corrected. `CLAUDE.md` separately instructed contributors to *edit*
+  `features.py` — also fixed here.
 - `nexus/broker/` is reachable (`app_lifespan.py:646` `_startup_broker_poller`,
   `routes/broker.py`) but inert without `[broker].api_key`, and points at an
   external SaaS (`config_schema.py:463` → `https://nexus-broker.dev`).
@@ -1087,6 +1228,18 @@ membership, not order, in `test_history_recall.py` once the cap is exempted.
 
 Replaces the dead planner and the nine ad-hoc model slots. No user-facing modes.
 
+> **Build on `smart_output_cap`, don't duplicate it.** `52f2be2` added
+> `overflow.smart_output_cap` (a per-model computed output cap — family ceiling
+> bounded by the window's reply room, used when
+> `[agent].default_max_output_tokens` is unset) plus `auto_continue_max`, which
+> silently resumes and stitches a truncated reply. It lives in `overflow.py`,
+> correctly honouring the "budget constants have exactly one home" invariant.
+> That is already half of what a role table needs: per-model output sizing. The
+> router should resolve *which model* per role and let `smart_output_cap` keep
+> deciding *how many output tokens* — two concerns, two homes. Also note MLX's
+> default cap moved 4096 → 16384 there, so local maintenance roles have real
+> headroom now.
+
 1. **One `ModelRouter`** with a declarative role table. Each role declares its
    **capability requirement** (tools / vision / long-context / strict-JSON) and
    an explicit **fallback chain**. Every existing slot becomes a row:
@@ -1416,10 +1569,9 @@ rework — land in M7, because each must exist before the thing it replaces can 
 **Delete (verified dead, zero consumers):**
 - `agent/src/nexus/server/session.py` — the pre-`session_store` in-memory store,
   zero importers in `src` or `tests`.
-- `docs/features.md`'s **feature-flag section only** — a tombstone for a
-  subsystem deleted in `b4f6779`, already duplicated in CLAUDE.md. Keep and
-  refresh the file's iOS chat-UX sections; its "not implemented" roadmap is
-  itself out of date (see above).
+- ~~`docs/features.md`~~ — **done.** The dead feature-flag section is now a
+  removal banner; the iOS chat-UX section is kept and its stale roadmap
+  corrected. Keep the file.
 - Loom's ~5,600 LOC of dead weight and ~2,300 LOC of duplication (WS0, by not
   vendoring).
 - **≈4,930 LOC of dead UI — ~5% of `ui/src`**, and 2.5× the ~1,940 the handover
@@ -1596,9 +1748,9 @@ the stale-run reconcile — all three are sound and hard-won.
 pairing + APNs + web push, MCP client and server mode, `agent_delegate`, site
 credentials, vault history, vault import wizard, OCR, TTS, transcription, the
 skill wizard (it is alive — and WS5 promotes it out of the basement), GraphRAG
-retrieval, `local_llm/` and the MLX provider (unverified but the cheapest path
-to local maintenance models for WS2 — note it has **never been run**, per
-`handover/03-state-of-the-work.md`).
+retrieval, `local_llm/` and the MLX provider — **now verified on real hardware**
+and the cheapest path to the local maintenance models WS2 wants. See the
+MLX status note below.
 
 **One more thing to do in this milestone: retire the superseded plan.** The
 `handover/` folder (3,400 lines across 15 files) documents a macOS-native-first
@@ -1640,21 +1792,31 @@ in M7 rather than M5.
 
 ## Verification
 
-**Read this first.** This dev box has **no `uv`, no `agent/.venv`, and no
-`ui/node_modules`** (verified: `which uv` empty, both directories absent) — the
-same constraint that produced the handover's honest admission that its MLX
-implementation is "a reviewed draft that compiles," never executed. So:
+**Read this first.**
 
-- Nothing in this program can be verified here beyond `py_compile`, `ruff`-style
-  line limits, and reading. Every "verify" step below has to run on the owner's
-  machine.
-- The existing MLX provider on this branch (1,547 LOC across
-  `mlx_support.py`/`mlx_runtime.py`/`mlx_provider.py`, plus 3 test files) has
-  **never been run against a real model**, and `mlx_lm.tool_parsers`' entrypoint
-  symbol is still unpinned. If WS2 routes maintenance roles to a local model on
-  Apple Silicon, that is the dependency to validate first.
-- Establish **your own** baseline before judging anything, because 6 failures
-  are pre-existing at HEAD.
+- The **backend is fully verifiable** on this Windows box. The handover's "no
+  Python environment" was a `PATH`-and-certificates problem, not a real one:
+  `uv` and `ruff` were already installed but off `PATH`, and `uv sync` failed
+  only because `SSL_CERT_FILE` replaces the trust root set. 343 packages now
+  install and the suite runs. See
+  [`development-setup.md`](development-setup.md) §2.
+- **`ui/` is not verifiable here** and cannot be made so: npm is blocked by
+  corporate policy (`403 DevMediaBlock` on tarballs, while `npm ping` succeeds),
+  and `npm run build` is the only gate on 97.5k LOC. Every UI item is
+  handoff-only.
+- **MLX is no longer a draft.** The handover described it as "a reviewed draft
+  that compiles," never executed, with `mlx_lm.tool_parsers`' entrypoint
+  unpinned. Both are now resolved on `main`: `d33bb80` pins `parse_tool_call`
+  *verified against mlx-lm 0.32.2*, `a016114` (PR #22
+  `verify/mlx-real-hardware`) added Gemma 4 + Nemotron tool formats and fixed
+  the tool-args round-trip, `2138e0d` moved load and generation onto one
+  dedicated thread, `6857ef2` hardened real session-history render shapes and
+  added a stall timeout, and `6e2b142`/`7925812` shipped a models panel and a
+  unified on-device list. So WS2's "route maintenance roles to a cheap local
+  model" has a working runtime on Apple Silicon rather than a dependency to
+  validate first.
+- Establish **your own** baseline before judging anything — the numbers below
+  are Windows numbers and the residue is environmental.
 
 ```bash
 # Backend — the regression net that justifies keeping Python

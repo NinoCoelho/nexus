@@ -1,18 +1,27 @@
 /**
- * BotsListPanel — the sidebar's always-visible bots section. Coordinator
- * ("main") pinned topmost (its chats are the unprojected ones), then every
- * bot sorted by updated_at desc. Row click always opens the bot's own most
- * recent chat (or a fresh composer when it has none) — team/group sessions
- * live under the lead bot's project but never hijack the primary click.
- * The chevron is a separate toggle that expands the nested session rows
- * (side conversations + the bot's groups). The ⚙ button opens the bot's
- * workspace without expanding chats.
+ * BotsListPanel — the sidebar's always-visible bots section.
+ *
+ * **One thread per bot.** A bot row is its conversation: clicking it opens the
+ * bot's single endless thread, resolved server-side by
+ * `SessionStore.main_session_for_bot`. There is no chat list, no chevron, no
+ * per-bot chat count and no "side conversations" — a bot has exactly one
+ * thread whose context is managed automatically (summarized, archived and
+ * searchable via `history_recall`), so there is nothing to choose between.
+ *
+ * Coordinator ("main") is pinned topmost; its thread is the unprojected one.
+ * Then bots by `updated_at` desc.
+ *
+ * Teams are the one exception and keep their own section: a group chat lives
+ * under its lead bot's `project_id` but is its own conversation with its own
+ * members, so it is listed separately rather than nested under a bot.
+ *
+ * The ⚙ button opens the bot's workspace (persona, activity, archived
+ * threads) — that is where history lives now, not in the sidebar.
  */
 
 import { useEffect, useMemo, useState } from "react";
 import { getBots, type Bot } from "../../api";
 import type { SessionSummary } from "../../api";
-import SessionItem from "./SessionItem";
 import { loadTeamsCollapsed, TEAMS_COLLAPSED_KEY } from "./utils";
 
 interface Props {
@@ -32,15 +41,6 @@ interface Props {
   onNewTeam: () => void;
   /** Opens the delete-bot confirm (bot rows only, never the coordinator). */
   onDeleteBot: (bot: Bot) => void;
-  renamingId: string | null;
-  renameValue: string;
-  toVaultBusy: Set<string>;
-  onContextMenu: (e: React.MouseEvent, id: string) => void;
-  onMenuBtnClick: (e: React.MouseEvent, id: string) => void;
-  onTitleDoubleClick: (e: React.MouseEvent, id: string, title: string) => void;
-  onRenameChange: (v: string) => void;
-  onRenameCommit: (id: string) => void;
-  onRenameCancel: () => void;
 }
 
 function updatedSec(s: SessionSummary): number {
@@ -74,19 +74,9 @@ export default function BotsListPanel({
   onNewBot,
   onNewTeam,
   onDeleteBot,
-  renamingId,
-  renameValue,
-  toVaultBusy,
-  onContextMenu,
-  onMenuBtnClick,
-  onTitleDoubleClick,
-  onRenameChange,
-  onRenameCommit,
-  onRenameCancel,
 }: Props) {
   const [bots, setBots] = useState<Bot[]>([]);
   const [error, setError] = useState(false);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
   const [botMenu, setBotMenu] = useState<{ bot: Bot; x: number; y: number } | null>(null);
   const [teamsCollapsed, setTeamsCollapsed] = useState(loadTeamsCollapsed);
 
@@ -204,45 +194,16 @@ export default function BotsListPanel({
       <div className="sidebar-bot-list">
         {rows.map((bot) => {
           const botSessions = sessionsByBot.get(bot.id) ?? [];
-          // Team/group sessions live under the lead bot's project — the
-          // bot's own (non-team) chats drive the primary click.
+          // The bot's own thread — team sessions share the project_id but are
+          // their own conversation and live in the Times section below.
           const ownSessions = botSessions.filter((s) => !s.team);
-          const primaryOwnId = ownSessions.length > 0 ? ownSessions[0].id : null;
-          // Nested rows the chevron reveals: everything except the primary
-          // own chat the row click opens (side conversations + groups).
-          const nestedCount = botSessions.length - (primaryOwnId ? 1 : 0);
-          const expanded = expandedId === bot.id;
+          const threadId = ownSessions.length > 0 ? ownSessions[0].id : null;
+          const isActive = selectedBotId === bot.id || (!!threadId && threadId === activeSessionId);
           return (
             <div key={bot.id} className="sidebar-bot-item">
               <div className="sidebar-bot-item-row">
-                {nestedCount > 0 ? (
-                  <button
-                    className={`sidebar-bot-chevron-btn${expanded ? " sidebar-bot-chevron-btn--open" : ""}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setExpandedId((cur) => (cur === bot.id ? null : bot.id));
-                    }}
-                    aria-expanded={expanded}
-                    title={expanded ? "Collapse chats" : "Expand chats"}
-                  >
-                    <svg
-                      width="10"
-                      height="10"
-                      viewBox="0 0 16 16"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M6 4l4 4-4 4" />
-                    </svg>
-                  </button>
-                ) : (
-                  <span className="sidebar-bot-chevron-spacer" />
-                )}
                 <button
-                  className={`sidebar-bot-header${selectedBotId === bot.id ? " sidebar-bot-header--active" : ""}`}
+                  className={`sidebar-bot-header${isActive ? " sidebar-bot-header--active" : ""}`}
                   onClick={() => handleClick(bot, ownSessions)}
                   onContextMenu={(e) => {
                     if (bot.kind !== "bot") return;
@@ -256,7 +217,6 @@ export default function BotsListPanel({
                     <span className="sidebar-bot-name">{bot.name}</span>
                     <span className="sidebar-bot-handle">@{bot.handle || bot.id}</span>
                   </span>
-                  {botSessions.length > 1 && <span className="sidebar-bot-count">{botSessions.length}</span>}
                 </button>
                 <button
                   className="sidebar-bot-settings"
@@ -273,30 +233,6 @@ export default function BotsListPanel({
                   </svg>
                 </button>
               </div>
-              {expanded && nestedCount > 0 && (
-                <div className="sidebar-bot-sessions">
-                  {botSessions.map((s) => (
-                    <SessionItem
-                      key={s.id}
-                      session={s}
-                      isActive={s.id === activeSessionId}
-                      isRenaming={renamingId === s.id}
-                      renameValue={renameValue}
-                      toVaultBusy={toVaultBusy}
-                      isMaster={s.id === coordinatorSessionId}
-                      isTeam={!!s.team}
-                      onSelect={() => onSessionSelect(s.id, bot.kind === "coordinator" ? null : bot.id)}
-                      onContextMenu={(e) => onContextMenu(e, s.id)}
-                      onMenuBtnClick={(e) => onMenuBtnClick(e, s.id)}
-                      onTitleDoubleClick={(e) => onTitleDoubleClick(e, s.id, s.title || "")}
-                      onRenameChange={onRenameChange}
-                      onRenameCommit={() => onRenameCommit(s.id)}
-                      onRenameCancel={onRenameCancel}
-                      sideConversation={!!primaryOwnId && s.id !== primaryOwnId}
-                    />
-                  ))}
-                </div>
-              )}
             </div>
           );
         })}

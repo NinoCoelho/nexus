@@ -280,16 +280,11 @@ function Sidebar({
       {/* Scrollable content — the sidebar scrolls as ONE unit (bots, times,
           views, per-view panels); no nested scrolls in the bots area. */}
       <div className="sidebar-scroll">
-      {/* New chat + Import */}
+      {/* Import. The global "New chat" button is gone: every bot has exactly
+          one endless thread, so there is nothing to create — clicking a bot
+          row opens its thread, and the server adopts or creates it. */}
       <div className="sidebar-section">
         <div className={collapsed ? undefined : "sidebar-new-chat-row"}>
-          <button className="sidebar-new-chat" onClick={() => onNewChat()}>
-            <svg width="14" height="14" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-              <line x1="10" y1="4" x2="10" y2="16" />
-              <line x1="4" y1="10" x2="16" y2="10" />
-            </svg>
-            {!collapsed && <span>{t("sidebar:newChat")}</span>}
-          </button>
           {!collapsed && (
             <>
               <button className="sidebar-import-btn" title={t("sidebar:importSession")} onClick={() => importInputRef.current?.click()}>
@@ -316,19 +311,6 @@ function Sidebar({
           onNewBot={() => setShowCreateProject(true)}
           onNewTeam={() => setShowTeamModal(true)}
           onDeleteBot={(bot) => setDeleteBotTarget(bot)}
-          renamingId={renamingId}
-          renameValue={renameValue}
-          toVaultBusy={toVaultBusy}
-          onContextMenu={(e, id) => { e.preventDefault(); setMenu({ id, x: e.clientX, y: e.clientY }); }}
-          onMenuBtnClick={(e, id) => {
-            e.stopPropagation();
-            if (menu?.id === id) { setMenu(null); }
-            else { const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ id, x: r.right + 4, y: r.top }); }
-          }}
-          onTitleDoubleClick={(e, id, title) => { e.stopPropagation(); setRenamingId(id); setRenameValue(title); }}
-          onRenameChange={setRenameValue}
-          onRenameCommit={(id) => void sessionActions.handleRename(id)}
-          onRenameCancel={() => setRenamingId(null)}
         />
       )}
 

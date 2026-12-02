@@ -35,6 +35,10 @@ class Project:
     # Empty = use [agent].default_model. Respected at LLM-call time in
     # loop/_builder._choose_model (per-bot > default).
     model: str = ""
+    # The bot's one endless thread. Empty = not adopted yet; resolve through
+    # SessionStore.main_session_for_bot, which is self-healing. Never read
+    # this directly to open a chat.
+    main_session_id: str = ""
 
 
 @dataclass
@@ -225,6 +229,24 @@ class ProjectStore:
         finally:
             conn.close()
 
+    def set_main_session(self, project_id: str, session_id: str) -> None:
+        """Point a bot at its endless thread.
+
+        Deliberately not routed through ``update``: that one re-derives the
+        handle whenever ``name`` is present and bumps ``updated_at``, and the
+        bots list is sorted by ``updated_at``. Adopting a thread is bookkeeping,
+        not activity — it must not reorder the sidebar.
+        """
+        conn = self._connect()
+        try:
+            conn.execute(
+                "UPDATE projects SET main_session_id = ? WHERE id = ?",
+                (session_id or "", project_id),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+
     def delete(self, project_id: str) -> None:
         conn = self._connect()
         try:
@@ -277,11 +299,19 @@ class ProjectStore:
         return self._row_to_project(row)
 
     def _row_to_project(self, row: Any) -> Project:
+        # Guarded reads: these columns are added by the boot migration, so a
+        # row fetched before it ran (or by an older cached statement) may not
+        # carry them. Same pattern the `model` column already uses.
         try:
             model = row["model"] or ""
         except (KeyError, IndexError):
             model = ""
+        try:
+            main_session_id = row["main_session_id"] or ""
+        except (KeyError, IndexError):
+            main_session_id = ""
         return Project(
+            main_session_id=main_session_id,
             id=row["id"],
             name=row["name"],
             description=row["description"] or "",

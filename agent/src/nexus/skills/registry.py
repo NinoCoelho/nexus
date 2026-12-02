@@ -152,14 +152,14 @@ class SkillRegistry:
         if not path.is_file():
             return None
         try:
-            data = json.loads(path.read_text())
+            data = json.loads(path.read_text(encoding="utf-8"))
             return set(data.get("seeded", []))
         except Exception:
             return None
 
     def _write_seeded_marker(self, seeded: set[str]) -> None:
         path = self._seeded_marker_path()
-        path.write_text(json.dumps({"seeded": sorted(seeded)}, indent=2))
+        path.write_text(json.dumps({"seeded": sorted(seeded)}, indent=2), encoding="utf-8")
 
     def reload(self) -> None:
         self._by_name = {}
@@ -289,7 +289,7 @@ def _read_meta(skill_dir: Path) -> dict[str, Any]:
     meta_path = skill_dir / ".meta.json"
     if meta_path.is_file():
         try:
-            return json.loads(meta_path.read_text())
+            return json.loads(meta_path.read_text(encoding="utf-8"))
         except Exception:
             pass
     return {}
@@ -299,7 +299,7 @@ def _write_meta(skill_dir: Path, **kwargs: Any) -> None:
     meta_path = skill_dir / ".meta.json"
     existing = _read_meta(skill_dir)
     existing.update(kwargs)
-    meta_path.write_text(json.dumps(existing, indent=2))
+    meta_path.write_text(json.dumps(existing, indent=2), encoding="utf-8")
 
 
 def _seed_venv(skill_dir: Path, name: str) -> None:
@@ -308,7 +308,7 @@ def _seed_venv(skill_dir: Path, name: str) -> None:
     if not req.is_file():
         return
     try:
-        post = frontmatter.loads((skill_dir / "SKILL.md").read_text())
+        post = frontmatter.loads((skill_dir / "SKILL.md").read_text(encoding="utf-8"))
     except Exception:
         post = None
     python_version = None
