@@ -26,7 +26,7 @@ from ..skills.registry import SkillRegistry
 from .app_lifespan import create_lifespan
 from .app_subagents import create_subagent_runner
 from .events import SessionEvent
-from .job_tracker import JobTracker
+from .job_tracker import JobTracker, set_global_tracker
 from .session_store import SessionStore
 from .settings import SettingsStore
 
@@ -599,6 +599,10 @@ def create_app(
     app.state.ask_user_handler = ask_user_handler
     app.state.terminal_procs = _terminal_procs
     app.state.job_tracker = job_tracker
+    # Also install it process-wide, for background work that reaches
+    # run_background_turn without a request to inject through (coordinator
+    # sweeps, calendar fires, kanban lane runs, dashboard operations).
+    set_global_tracker(job_tracker, _publish_job_event)
     if browser_manager is not None:
         app.state.browser_manager = browser_manager
 

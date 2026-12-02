@@ -251,6 +251,8 @@ async def _kick_chat_operation(
             agent_=a,
             store=store,
             model_id=resolved_model,
+            job_type="dashboard_op",
+            job_label="Dashboard operation",
         )
         await publish_terminal_event(
             session_id=session.id,
@@ -710,6 +712,8 @@ async def vault_dashboard_design_widget(
             agent_=a,
             store=store,
             model_id=resolved_model,
+            job_type="dashboard_op",
+            job_label="Dashboard operation",
         )
         await publish_terminal_event(
             session_id=session.id,
@@ -889,6 +893,8 @@ async def vault_dashboard_wizard_start(
             agent_=a,
             store=store,
             model_id=resolved_model,
+            job_type="dashboard_op",
+            job_label="Dashboard operation",
         )
         await publish_terminal_event(
             session_id=session.id,

@@ -63,6 +63,8 @@ async def run_background_agent_turn(
             store=store,
             model_id=model_id,
             partial_status_note="background_interrupted",
+            job_type="vault_dispatch",
+            job_label=f"Auto-run: {entity_kind or 'vault'}",
         )
         new_status = result.status
 

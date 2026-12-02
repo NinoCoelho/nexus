@@ -1,5 +1,31 @@
+/**
+ * GlobalSpinner — the header's running-work surface.
+ *
+ * It answers "what is this machine doing, and can I get to it?" Every row is a
+ * control: clicking routes to the work (App.handleGoToJob), the × kills it.
+ *
+ * It used to hide itself whenever nothing was running, so you could not ask
+ * the question — only notice the answer when it happened to be on screen. It
+ * now renders in every state, idle included, the same call made for the
+ * browser chip.
+ */
+
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import {
+  Activity,
+  Bot,
+  Calendar,
+  Cog,
+  Download,
+  HeartPulse,
+  LayoutDashboard,
+  MessageSquare,
+  Moon,
+  Sparkles,
+  SquareTerminal,
+  Workflow,
+} from "lucide-react";
 import type { RunningJob } from "../hooks/useRunningJobs";
 import type { DownloadTask } from "../api/localLlm";
 import { fmtBytes } from "../api/localLlm";
@@ -14,18 +40,28 @@ interface Props {
 }
 
 /**
- * Per-job-type glyph. There used to be a `view` field here too, but nothing
+ * Per-job-type icon. There used to be a `view` field here too, but nothing
  * read it \u2014 `App.handleGoToJob` re-derives the destination from the job type,
  * so the table was quietly claiming to own routing it did not own (its
  * `calendar: "calendar"` entry never took effect).
+ *
+ * These were emoji, which rendered at the mercy of the platform font and
+ * looked nothing like the rest of the app; everything else here speaks
+ * lucide. The last five types are background work that only became visible
+ * once `run_background_turn` started registering jobs.
  */
-const TYPE_META: Record<string, { icon: string }> = {
-  chat_turn: { icon: "\u{1F4AC}" },
-  terminal: { icon: "\u2328\uFE0F" },
-  subagent: { icon: "\u{1F916}" },
-  dream: { icon: "\u{1F4A4}" },
-  heartbeat: { icon: "\u{1F493}" },
-  calendar: { icon: "\u{1F4C5}" },
+const TYPE_ICON: Record<string, typeof Activity> = {
+  chat_turn: MessageSquare,
+  terminal: SquareTerminal,
+  subagent: Bot,
+  dream: Moon,
+  heartbeat: HeartPulse,
+  calendar: Calendar,
+  coordinator_sweep: Sparkles,
+  dashboard_op: LayoutDashboard,
+  vault_dispatch: Workflow,
+  skill_wizard: Sparkles,
+  background_turn: Activity,
 };
 
 function formatElapsed(seconds: number): string {
@@ -46,14 +82,17 @@ export default function GlobalSpinner({
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLDivElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const [tick, setTick] = useState(0);
+  // Re-render once a second so the elapsed labels advance. The value is the
+  // clock the labels are computed against; it used to be added to `elapsed`
+  // as `+ tick * 0`, a no-op that existed only to look like a read.
+  const [nowSec, setNowSec] = useState(() => Date.now() / 1000);
   const [pos, setPos] = useState<{ top: number; right: number } | null>(null);
 
   const totalCount = jobs.length + downloads.length;
 
   useEffect(() => {
     if (totalCount === 0) return;
-    const id = setInterval(() => setTick((t) => t + 1), 1000);
+    const id = setInterval(() => setNowSec(Date.now() / 1000), 1000);
     return () => clearInterval(id);
   }, [totalCount]);
 
@@ -76,20 +115,25 @@ export default function GlobalSpinner({
     return () => document.removeEventListener("mousedown", onClick);
   }, [open]);
 
-  if (totalCount === 0) return null;
-
-  const now = Date.now() / 1000;
+  // Rendered even at zero — see the file comment. `nowSec` only advances while
+  // something is running, which is all the elapsed labels need.
+  const idle = totalCount === 0;
+  const now = nowSec;
 
   return (
     <div className="gs-container" ref={triggerRef}>
       <button
-        className="gs-trigger"
+        className={`gs-trigger${idle ? " gs-trigger--idle" : ""}`}
         onClick={() => setOpen((v) => !v)}
-        title={`${totalCount} background task${totalCount > 1 ? "s" : ""}`}
+        title={
+          idle
+            ? "Nothing running — open to confirm"
+            : `${totalCount} background task${totalCount > 1 ? "s" : ""}`
+        }
         type="button"
       >
-        <span className="gs-spinner" />
-        <span className="gs-count">{totalCount}</span>
+        {idle ? <Activity size={14} /> : <span className="gs-spinner" />}
+        <span className="gs-count">{idle ? "Idle" : totalCount}</span>
       </button>
       {open && pos && createPortal(
         <div
@@ -97,12 +141,21 @@ export default function GlobalSpinner({
           ref={dropdownRef}
           style={{ top: pos.top, right: pos.right }}
         >
+          {idle && (
+            <div className="gs-empty">
+              Nothing running.
+              <div className="gs-empty-hint">
+                Chat turns, scheduled runs, coordinator sweeps and downloads
+                appear here while they work.
+              </div>
+            </div>
+          )}
           {jobs.length > 0 && (
             <>
               <div className="gs-dropdown-header">Running tasks</div>
               {jobs.map((job) => {
-                const meta = TYPE_META[job.type] ?? { icon: "\u2699\uFE0F" };
-                const elapsed = Math.max(0, now - job.started_at + tick * 0);
+                const Icon = TYPE_ICON[job.type] ?? Cog;
+                const elapsed = Math.max(0, now - job.started_at);
                 const elapsedStr = formatElapsed(elapsed);
                 return (
                   <div key={job.id} className="gs-job-row">
@@ -115,7 +168,7 @@ export default function GlobalSpinner({
                       }}
                       title="Go to"
                     >
-                      <span className="gs-job-icon">{meta.icon}</span>
+                      <span className="gs-job-icon"><Icon size={13} /></span>
                       <span className="gs-job-text">{job.label}</span>
                       {elapsedStr && <span className="gs-job-elapsed">{elapsedStr}</span>}
                     </button>
@@ -142,7 +195,7 @@ export default function GlobalSpinner({
                 return (
                   <div key={dl.task_id} className="gs-dl-row">
                     <div className="gs-dl-info">
-                      <span className="gs-job-icon">{"\u2B07"}</span>
+                      <span className="gs-job-icon"><Download size={13} /></span>
                       <div className="gs-dl-detail">
                         <span className="gs-job-text">{dl.filename}</span>
                         <div className="gs-dl-bar">

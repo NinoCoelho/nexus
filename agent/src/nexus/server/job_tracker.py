@@ -101,3 +101,77 @@ class JobTracker:
             "extra": job.extra,
             "started_at": job.started_at,
         }
+
+
+# ── Process-global handle ────────────────────────────────────────────────
+#
+# The tracker normally travels by dependency injection
+# (``deps.get_job_tracker`` reads ``request.app.state``), which works for
+# anything serving a request. Background work has no request: a coordinator
+# sweep, a calendar fire, a kanban lane auto-run and a dashboard operation all
+# reach ``run_background_turn`` from a heartbeat driver or a detached task. They
+# were therefore invisible in the running-tasks indicator — the one place a
+# user looks to find out what the machine is doing unasked.
+#
+# Same shape as ``coordinator.get_service()`` / ``context_tool`` use: set once
+# at app construction, read through an accessor that tolerates being unset so
+# tests and CLI paths keep working untracked.
+
+_TRACKER: JobTracker | None = None
+_PUBLISH: Callable[[str, dict[str, Any]], None] | None = None
+
+
+def set_global_tracker(
+    tracker: JobTracker | None,
+    publish_fn: Callable[[str, dict[str, Any]], None] | None = None,
+) -> None:
+    """Install the process-wide tracker used by request-less background work."""
+    global _TRACKER, _PUBLISH
+    _TRACKER = tracker
+    _PUBLISH = publish_fn
+
+
+def get_global_tracker() -> tuple[JobTracker | None, Callable[[str, dict[str, Any]], None] | None]:
+    """The installed tracker and its publisher, either possibly ``None``."""
+    return _TRACKER, _PUBLISH
+
+
+class track_job:
+    """Context manager registering a job for the duration of a block.
+
+    Inert when no global tracker is installed, so callers need no branching.
+    Failures are swallowed: a bookkeeping problem must never take down the
+    work being tracked.
+    """
+
+    def __init__(self, *, type: str, label: str, session_id: str | None = None) -> None:
+        self._type = type
+        self._label = label
+        self._session_id = session_id
+        self._job_id: str | None = None
+
+    def __enter__(self) -> str | None:
+        tracker, publish = get_global_tracker()
+        if tracker is None:
+            return None
+        try:
+            self._job_id = tracker.start(
+                type=self._type,
+                label=self._label,
+                session_id=self._session_id,
+                publish_fn=publish,
+            )
+        except Exception:
+            log.debug("job tracking start failed", exc_info=True)
+        return self._job_id
+
+    def __exit__(self, *exc: Any) -> None:
+        if self._job_id is None:
+            return
+        tracker, publish = get_global_tracker()
+        if tracker is None:
+            return
+        try:
+            tracker.done(self._job_id, publish_fn=publish)
+        except Exception:
+            log.debug("job tracking finish failed", exc_info=True)

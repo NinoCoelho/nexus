@@ -25,6 +25,18 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from ...agent.context import CURRENT_SESSION_ID
+from ..job_tracker import track_job
+
+#: Longest label the running-tasks indicator shows without truncating oddly.
+_LABEL_MAX = 60
+
+
+def _job_label_from(seed: str) -> str:
+    """A one-line job label from a seed message (which may be long/multiline)."""
+    first = (seed or "").strip().splitlines()[0].strip() if (seed or "").strip() else ""
+    if not first:
+        return "background turn"
+    return first if len(first) <= _LABEL_MAX else first[: _LABEL_MAX - 1] + "…"
 
 if TYPE_CHECKING:
     from ...agent.loop import Agent
@@ -74,6 +86,8 @@ async def run_background_turn(
     partial_status_note: str = "background_interrupted",
     history_override: list[Any] | None = None,
     ephemeral: bool = False,
+    job_type: str = "background_turn",
+    job_label: str | None = None,
 ) -> TurnResult:
     """Run one agent turn outside a request, streaming into a ``TurnResult``.
 
@@ -88,8 +102,24 @@ async def run_background_turn(
     transcript meant each sweep re-sent every previous sweep's prompt, tool
     calls and tool results, so the cost grew with the number of sweeps ever
     run. Usage is still recorded in both modes, so the cost stays visible.
+
+    Every turn registers with the process-wide ``JobTracker`` for its duration,
+    so work the user did not start — a coordinator sweep, a calendar fire, a
+    kanban lane auto-run — shows up in the running-tasks indicator and can be
+    killed there. Registering here rather than at each of the six-plus call
+    sites means new callers are covered without remembering to. ``job_type``
+    and ``job_label`` let a caller say what the work *is*; the default label
+    falls back to the seed message, trimmed.
     """
     token = CURRENT_SESSION_ID.set(session_id)
+    # Entered here and released in the outer `finally`, alongside the context
+    # var, so the two process-wide registrations share one lifetime.
+    job = track_job(
+        type=job_type,
+        label=job_label or _job_label_from(seed_message),
+        session_id=session_id,
+    )
+    job.__enter__()
     try:
         session = store.get_or_create(session_id)
         pre_turn = list(session.history)
@@ -178,6 +208,7 @@ async def run_background_turn(
         return result
     finally:
         CURRENT_SESSION_ID.reset(token)
+        job.__exit__(None, None, None)
 
 
 async def publish_terminal_event(

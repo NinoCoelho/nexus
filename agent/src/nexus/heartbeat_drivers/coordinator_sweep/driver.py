@@ -146,6 +146,8 @@ class Driver(HeartbeatDriver):
                             agent_=service.sweep_agent,
                             store=service.store,
                             model_id=getattr(coord_cfg, "sweep_model", "") or None,
+                            job_type="coordinator_sweep",
+                            job_label="Coordinator sweep",
                             # Fresh context, nothing written back. Persisting
                             # sweeps made each one re-send every previous
                             # sweep's prompt, tool calls and tool results.

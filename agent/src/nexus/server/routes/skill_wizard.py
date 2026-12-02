@@ -389,4 +389,6 @@ async def _run_build_turn(
         agent_=agent_,
         store=store,
         partial_status_note="wizard_build_interrupted",
+        job_type="skill_wizard",
+        job_label="Building a skill",
     )

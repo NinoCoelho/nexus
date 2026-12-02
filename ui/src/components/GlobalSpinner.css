@@ -21,6 +21,32 @@
   background: var(--bg-hover);
 }
 
+/* Idle is rendered, not hidden — you have to be able to ASK what is running,
+   not just notice it. Recessed so it reads as a resting control rather than a
+   notification competing for attention. */
+.gs-trigger--idle {
+  background: transparent;
+  border-color: var(--border-soft);
+  color: var(--fg-faint);
+}
+.gs-trigger--idle:hover {
+  background: var(--bg-hover);
+  color: var(--fg-dim);
+}
+
+.gs-empty {
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.gs-empty-hint {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--fg-faint);
+  line-height: 1.45;
+}
+
 .gs-spinner {
   width: 14px;
   height: 14px;
