@@ -341,11 +341,11 @@ export default function CalendarView({ selectedPath, onSelectPath, onOpenInChat 
       </div>
 
       {error && (
-        <div style={{ padding: "6px 16px", background: "#dc2626", color: "white", fontSize: 13 }}>
+        <div style={{ padding: "6px 16px", background: "var(--bad)", color: "var(--fg-on-status)", fontSize: 13 }}>
           {error}
           <button
             onClick={() => setError(null)}
-            style={{ marginLeft: 12, background: "transparent", border: "1px solid white", color: "white", borderRadius: 3, padding: "0 6px", cursor: "pointer" }}
+            style={{ marginLeft: 12, background: "transparent", border: "1px solid var(--fg-on-status)", color: "var(--fg-on-status)", borderRadius: 3, padding: "0 6px", cursor: "pointer" }}
           >{t("calendar:error.dismiss")}</button>
         </div>
       )}

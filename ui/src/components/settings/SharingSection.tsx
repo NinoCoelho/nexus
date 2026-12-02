@@ -224,8 +224,8 @@ export default function SharingSection() {
                 style={{
                   padding: "10px 12px",
                   borderRadius: 6,
-                  background: "rgba(255, 170, 60, 0.08)",
-                  border: "1px solid rgba(255, 170, 60, 0.35)",
+                  background: "color-mix(in srgb, var(--warn) 8%, transparent)",
+                  border: "1px solid color-mix(in srgb, var(--warn) 35%, transparent)",
                   fontSize: 12,
                   lineHeight: 1.5,
                 }}
@@ -281,8 +281,8 @@ export default function SharingSection() {
                         lineHeight: 1.5,
                         padding: "8px 12px",
                         borderRadius: 6,
-                        background: "rgba(80, 160, 255, 0.08)",
-                        border: "1px solid rgba(80, 160, 255, 0.35)",
+                        background: "color-mix(in srgb, var(--accent) 8%, transparent)",
+                        border: "1px solid color-mix(in srgb, var(--accent) 35%, transparent)",
                       }}
                     >
                       <strong style={{ color: "var(--accent)" }}>{t("tunnel:sharing.active.tailnetNoCode")}</strong>{" "}
@@ -315,8 +315,8 @@ export default function SharingSection() {
                         lineHeight: 1.5,
                         padding: "8px 12px",
                         borderRadius: 6,
-                        background: "rgba(80, 200, 120, 0.08)",
-                        border: "1px solid rgba(80, 200, 120, 0.35)",
+                        background: "color-mix(in srgb, var(--ok) 8%, transparent)",
+                        border: "1px solid color-mix(in srgb, var(--ok) 35%, transparent)",
                       }}
                     >
                       <strong style={{ color: "var(--ok)" }}><Check size={14} style={{ verticalAlign: "middle" }} /> {t("tunnel:sharing.active.paired")}</strong>{" "}

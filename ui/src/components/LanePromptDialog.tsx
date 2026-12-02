@@ -199,6 +199,9 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
                   width: 16,
                   height: 16,
                   borderRadius: "50%",
+                  // Literal white on purpose: the knob rides an --accent track
+                  // when on and a grey one when off, so neither --fg-on-accent
+                  // nor --fg-on-status fits. Same call as .wf-toggle-knob.
                   background: "white",
                   transition: "left 0.15s",
                   display: "block",
@@ -298,7 +301,7 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
               </button>
             )}
             {confirmRemove && (
-              <div style={{ marginTop: 8, padding: "8px 10px", border: "1px solid var(--bad)", borderRadius: 4, background: "rgba(229,57,53,0.06)" }}>
+              <div style={{ marginTop: 8, padding: "8px 10px", border: "1px solid var(--bad)", borderRadius: 4, background: "color-mix(in srgb, var(--bad) 6%, transparent)" }}>
                 <div style={{ fontSize: 11, color: "var(--bad)", marginBottom: 8 }}>
                   This webhook relay will be permanently deleted along with all queued
                   messages. External services using this URL will stop working. This cannot be undone.
@@ -310,7 +313,7 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
                     disabled={saving}
                     style={{
                       background: "var(--bad)",
-                      color: "white",
+                      color: "var(--fg-on-status)",
                       border: "none",
                       borderRadius: 4,
                       padding: "4px 12px",

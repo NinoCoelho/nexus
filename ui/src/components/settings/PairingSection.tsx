@@ -116,8 +116,8 @@ export default function PairingSection() {
                 style={{
                   padding: "8px 12px",
                   borderRadius: 6,
-                  border: "1px solid rgba(255, 170, 60, 0.35)",
-                  background: "rgba(255, 170, 60, 0.08)",
+                  border: "1px solid color-mix(in srgb, var(--warn) 35%, transparent)",
+                  background: "color-mix(in srgb, var(--warn) 8%, transparent)",
                 }}
               >
                 Server is bound to loopback — the phone can't reach it yet. Add{" "}

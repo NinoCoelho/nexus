@@ -211,7 +211,7 @@ export default function WebhookManager({ onClose, onSelect, selectMode }: Props)
                       onClick={() => handleAssign(wh)}
                       disabled={assigning === wh.broker_id}
                       style={{
-                        background: "var(--accent)", color: "white", border: "none",
+                        background: "var(--accent)", color: "var(--fg-on-accent)", border: "none",
                         borderRadius: 4, padding: "4px 12px", fontSize: 11, cursor: "pointer",
                         whiteSpace: "nowrap",
                       }}
@@ -337,12 +337,12 @@ function WebhookRow({
       <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
         <span style={{ fontSize: 12, fontWeight: 500 }}>{wh.name}</span>
         {!wh.exists_on_broker && (
-          <span style={{ fontSize: 10, color: "var(--bad)", background: "rgba(229,57,53,0.08)", padding: "1px 5px", borderRadius: 3 }}>
+          <span style={{ fontSize: 10, color: "var(--bad)", background: "color-mix(in srgb, var(--bad) 8%, transparent)", padding: "1px 5px", borderRadius: 3 }}>
             Missing
           </span>
         )}
         {wh.message_count > 0 && (
-          <span style={{ fontSize: 10, color: "var(--accent)", background: "rgba(0,120,212,0.08)", padding: "1px 5px", borderRadius: 3 }}>
+          <span style={{ fontSize: 10, color: "var(--accent)", background: "color-mix(in srgb, var(--accent) 8%, transparent)", padding: "1px 5px", borderRadius: 3 }}>
             {wh.message_count} msg{wh.message_count !== 1 ? "s" : ""}
           </span>
         )}
@@ -376,7 +376,7 @@ function WebhookRow({
         {confirmDelete === wh.broker_id ? (
           <>
             <span style={{ fontSize: 10, color: "var(--bad)", lineHeight: "20px" }}>Delete permanently?</span>
-            <button onClick={onConfirmDelete} disabled={deleting === wh.broker_id} style={{ background: "var(--bad)", color: "white", border: "none", borderRadius: 3, padding: "2px 8px", fontSize: 10, cursor: "pointer" }}>
+            <button onClick={onConfirmDelete} disabled={deleting === wh.broker_id} style={{ background: "var(--bad)", color: "var(--fg-on-status)", border: "none", borderRadius: 3, padding: "2px 8px", fontSize: 10, cursor: "pointer" }}>
               {deleting === wh.broker_id ? "..." : "Yes"}
             </button>
             <button onClick={onCancelDelete} style={{ background: "none", border: "1px solid var(--border)", borderRadius: 3, padding: "2px 8px", fontSize: 10, cursor: "pointer", color: "var(--fg-dim)" }}>

@@ -571,7 +571,7 @@ function Canvas({
           nodeStrokeWidth={2}
           nodeBorderRadius={4}
           maskColor="rgba(0,0,0,0.2)"
-          style={{ background: "#1a1a2e", border: "1px solid #2a2a4a", borderRadius: 6 }}
+          style={{ background: "var(--bg-panel)", border: "1px solid var(--border)", borderRadius: 6 }}
         />
       </ReactFlow>
 

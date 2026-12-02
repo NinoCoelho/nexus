@@ -26,7 +26,7 @@ export default function ChartTooltip({ active, payload, label, numberFormat }: C
         padding: "8px 12px",
         fontSize: 12,
         color: "var(--fg)",
-        boxShadow: "0 2px 8px rgba(0,0,0,0.15)",
+        boxShadow: "var(--shadow)",
       }}
     >
       {label != null && (

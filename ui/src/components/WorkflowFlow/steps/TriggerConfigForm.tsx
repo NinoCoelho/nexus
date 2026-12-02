@@ -141,7 +141,7 @@ export default function TriggerConfigForm({
             padding: "8px 10px",
             border: "1px solid var(--bad)",
             borderRadius: 4,
-            background: "rgba(229,57,53,0.06)",
+            background: "color-mix(in srgb, var(--bad) 6%, transparent)",
             marginBottom: 8,
           }}>
             <div style={{ fontSize: 11, color: "var(--bad)", marginBottom: 8 }}>
@@ -154,7 +154,7 @@ export default function TriggerConfigForm({
                 onClick={confirmTypeChangeConfirm}
                 style={{
                   background: "var(--bad)",
-                  color: "white",
+                  color: "var(--fg-on-status)",
                   border: "none",
                   borderRadius: 4,
                   padding: "4px 12px",
@@ -444,7 +444,7 @@ export default function TriggerConfigForm({
             padding: "8px 10px",
             border: "1px solid var(--bad)",
             borderRadius: 4,
-            background: "rgba(229,57,53,0.06)",
+            background: "color-mix(in srgb, var(--bad) 6%, transparent)",
           }}>
             <div style={{ fontSize: 11, color: "var(--bad)", marginBottom: 8 }}>
               This webhook relay will be permanently deleted along with all queued messages.
@@ -456,7 +456,7 @@ export default function TriggerConfigForm({
                 onClick={() => { setConfirmDelete(false); onDelete(); }}
                 style={{
                   background: "var(--bad)",
-                  color: "white",
+                  color: "var(--fg-on-status)",
                   border: "none",
                   borderRadius: 4,
                   padding: "4px 12px",

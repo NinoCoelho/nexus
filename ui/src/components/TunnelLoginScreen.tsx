@@ -75,8 +75,8 @@ export default function TunnelLoginScreen({ onSuccess }: Props) {
           style={{
             padding: "10px 12px",
             borderRadius: 6,
-            background: "rgba(255, 170, 60, 0.08)",
-            border: "1px solid rgba(255, 170, 60, 0.35)",
+            background: "color-mix(in srgb, var(--warn) 8%, transparent)",
+            border: "1px solid color-mix(in srgb, var(--warn) 35%, transparent)",
             fontSize: 12,
             lineHeight: 1.5,
           }}
@@ -131,7 +131,7 @@ export default function TunnelLoginScreen({ onSuccess }: Props) {
             borderRadius: 8,
             border: "none",
             background: busy ? "var(--fg-faint)" : "var(--accent)",
-            color: "white",
+            color: "var(--fg-on-accent)",
             fontSize: 15,
             cursor: busy ? "default" : "pointer",
           }}
