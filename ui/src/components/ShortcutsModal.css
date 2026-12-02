@@ -1,7 +1,7 @@
 .shortcuts-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -15,7 +15,7 @@
 }
 
 .shortcuts-modal {
-  background: var(--bg-panel, var(--bg));
+  background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 10px;
   width: min(520px, 92vw);
@@ -23,7 +23,7 @@
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 20px 50px var(--shadow-color);
 }
 
 .shortcuts-modal-header {

@@ -1,7 +1,7 @@
 .vault-preview-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--backdrop);
   backdrop-filter: blur(4px);
   z-index: 150;
   animation: vp-fade 120ms ease-out;
@@ -20,7 +20,7 @@
   color: var(--bubble-fg);
   border: 1px solid var(--bubble-asst-border);
   border-radius: var(--radius-lg);
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 16px 48px var(--shadow-color-strong);
   z-index: 160;
   animation: vp-pop 150ms ease-out;
   overflow: hidden;
@@ -79,7 +79,7 @@
   transition: all 150ms ease;
 }
 .vault-preview-btn:hover:not(:disabled) {
-  background: rgba(0, 0, 0, 0.06);
+  background: color-mix(in srgb, var(--fg) 6%, transparent);
   border-color: var(--accent-lo);
 }
 .vault-preview-btn:disabled {
@@ -117,7 +117,7 @@
   transition: all 120ms ease;
 }
 .vault-preview-close:hover {
-  background: rgba(0, 0, 0, 0.08);
+  background: color-mix(in srgb, var(--fg) 8%, transparent);
   color: var(--bubble-fg);
 }
 
@@ -246,7 +246,7 @@
   display: block;
   background: none;
   border: none;
-  color: var(--bubble-link, var(--accent));
+  color: var(--bubble-link);
   font-family: var(--font-mono);
   font-size: 12px;
   cursor: pointer;

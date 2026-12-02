@@ -14,7 +14,7 @@
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius, 8px);
-  box-shadow: var(--shadow, 0 8px 24px rgba(0, 0, 0, 0.3));
+  box-shadow: var(--shadow, 0 8px 24px var(--shadow-color));
   padding: 14px 16px;
   display: flex;
   flex-direction: column;
@@ -124,7 +124,7 @@
   flex-direction: column;
   gap: 6px;
   padding-top: 4px;
-  border-top: 1px solid var(--border-soft, var(--border));
+  border-top: 1px solid var(--border-soft);
 }
 
 .ctx-dropdown-btn-row {

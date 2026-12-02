@@ -38,7 +38,7 @@
     min-width: 0 !important;
     transform: translateX(-100%);
     transition: transform 200ms ease;
-    box-shadow: 2px 0 16px rgba(0, 0, 0, 0.35);
+    box-shadow: 2px 0 16px var(--shadow-color);
     padding-top: var(--safe-top);
     padding-bottom: var(--safe-bottom);
   }
@@ -65,7 +65,7 @@
   .sidebar-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.45);
+    background: var(--backdrop);
     z-index: 199;
     animation: nx-fade-in 150ms ease;
   }

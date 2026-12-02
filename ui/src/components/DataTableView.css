@@ -78,7 +78,7 @@
 .dt-related-group {
   margin-bottom: 10px;
   padding: 6px 8px;
-  background: var(--bg-panel, var(--bg-panel));
+  background: var(--bg-panel);
   border-radius: var(--radius);
 }
 
@@ -260,7 +260,7 @@
   background: var(--bg-panel);
   border: 1px solid var(--border, color-mix(in srgb, var(--fg) 12%, transparent));
   border-radius: 10px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 20px 60px var(--shadow-color);
   color: var(--fg);
 }
 
@@ -573,7 +573,7 @@
   border: none;
   border-radius: var(--radius);
   background: transparent;
-  color: var(--fg-dim, var(--fg));
+  color: var(--fg-dim);
   cursor: pointer;
   opacity: 0;
   transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
@@ -729,7 +729,7 @@ tr:hover .dt-icon-btn {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 6px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 4px 12px var(--shadow-color);
 }
 
 .dt-cols-item {
@@ -750,7 +750,7 @@ tr:hover .dt-icon-btn {
 .dt-modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -847,7 +847,7 @@ tr:hover .dt-icon-btn {
   border-left: 1px solid var(--border-soft);
   display: flex;
   flex-direction: column;
-  background: var(--bg-panel, var(--bg-panel));
+  background: var(--bg-panel);
   overflow: hidden;
 }
 
@@ -995,7 +995,7 @@ tr:hover .dt-icon-btn {
 
 .dt-drawer-inline-form {
   padding: 8px;
-  background: var(--bg-panel, var(--bg-panel));
+  background: var(--bg-panel);
   border-radius: var(--radius);
   border: 1px solid var(--border-soft);
 }

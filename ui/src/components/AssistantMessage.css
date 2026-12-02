@@ -57,9 +57,9 @@
   font-size: 10px;
   padding: 1px 7px;
   border-radius: 999px;
-  background: var(--accent-bg, var(--bg-inset));
-  border: 1px solid var(--accent-lo, var(--border-soft));
-  color: var(--accent, var(--fg-faint));
+  background: var(--accent-bg);
+  border: 1px solid var(--accent-lo);
+  color: var(--accent);
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -255,10 +255,10 @@
 }
 .bubble-action-btn:hover {
   color: var(--bubble-fg);
-  background: rgba(0, 0, 0, 0.05);
+  background: color-mix(in srgb, var(--fg) 5%, transparent);
 }
 .bubble-action-btn.is-active {
-  color: var(--accent, var(--bubble-fg));
+  color: var(--accent);
 }
 
 /* ── GFM tables ─────────────────────────────────────────────────────── */
@@ -272,17 +272,17 @@
 }
 .asst-body th,
 .asst-body td {
-  border: 1px solid var(--bubble-asst-border, var(--border));
+  border: 1px solid var(--bubble-asst-border);
   padding: 6px 10px;
   text-align: left;
   vertical-align: top;
 }
 .asst-body th {
-  background: var(--bubble-code-bg, var(--bg-inset));
+  background: var(--bubble-code-bg);
   font-weight: 600;
 }
 .asst-body tr:nth-child(even) td {
-  background: rgba(0, 0, 0, 0.02);
+  background: color-mix(in srgb, var(--fg) 2%, transparent);
 }
 
 /* GFM task lists */
@@ -294,8 +294,8 @@
 .mermaid-block {
   margin: 12px 0;
   padding: 12px;
-  background: var(--bubble-code-bg, var(--bg-inset));
-  border: 1px solid var(--bubble-asst-border, var(--border));
+  background: var(--bubble-code-bg);
+  border: 1px solid var(--bubble-asst-border);
   border-radius: var(--radius);
   overflow-x: auto;
   text-align: center;
@@ -420,8 +420,8 @@
   padding: 6px;
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--bg-panel, var(--bg));
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  background: var(--bg-panel);
+  box-shadow: 0 8px 24px var(--shadow-color);
 }
 .asst-forward-title {
   font-size: 10px;

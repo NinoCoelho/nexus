@@ -31,9 +31,9 @@
 }
 
 .ug-tab--active {
-  background: var(--accent-bg, var(--bg-hover));
+  background: var(--accent-bg);
   color: var(--fg);
-  border-color: var(--accent, var(--border));
+  border-color: var(--accent);
 }
 
 .ug-subtabs {
@@ -59,9 +59,9 @@
 }
 
 .ug-subtab--active {
-  background: var(--accent-bg, var(--bg-hover));
+  background: var(--accent-bg);
   color: var(--fg);
-  border-color: var(--accent, var(--border));
+  border-color: var(--accent);
 }
 
 .ug-subtab-wrap {
@@ -187,7 +187,7 @@
 }
 
 .ug-tool-btn:hover { background: var(--bg-hover); }
-.ug-tool-btn--active { background: var(--accent-bg, var(--bg-hover)); border-color: var(--accent, var(--border)); }
+.ug-tool-btn--active { background: var(--accent-bg); border-color: var(--accent); }
 
 .ug-stat {
   font-size: 11px;
@@ -213,7 +213,7 @@
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 8px 24px var(--shadow-color);
   backdrop-filter: blur(8px);
   z-index: 15;
 }
@@ -287,7 +287,7 @@
   border: 1px solid var(--border);
   border-radius: 8px;
   padding: 10px 12px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 6px 24px var(--shadow-color);
   z-index: 20;
   backdrop-filter: blur(8px);
 }
@@ -320,7 +320,7 @@
   background: var(--bg-panel);
   border: 1px solid color-mix(in srgb, #5cf0ff 40%, var(--border));
   border-radius: 6px;
-  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.35), 0 0 8px rgba(92, 240, 255, 0.15);
+  box-shadow: 0 4px 18px var(--shadow-color), 0 0 8px rgba(92, 240, 255, 0.15);
   z-index: 60;
   min-width: 280px;
 }
@@ -387,7 +387,7 @@
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 8px 24px var(--shadow-color);
   backdrop-filter: blur(8px);
   z-index: 55;
   display: flex;
@@ -659,7 +659,7 @@
 .graph-orphan-toggle:hover,
 .graph-orphan-toggle.active {
   color: var(--fg);
-  border-color: var(--accent, var(--border));
+  border-color: var(--accent);
 }
 
 /* ── Folder entity card ─────────────────────────────────────────────────── */
@@ -674,7 +674,7 @@
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 10px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 6px 24px var(--shadow-color);
   font-size: 12px;
 }
 
@@ -726,9 +726,9 @@
 }
 
 .ug-settings-renderer-btn--active {
-  background: var(--accent-bg, var(--bg-hover));
+  background: var(--accent-bg);
   color: var(--fg);
-  border-color: var(--accent, var(--border));
+  border-color: var(--accent);
 }
 
 .kv-review-empty--error {

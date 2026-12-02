@@ -16,13 +16,13 @@
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 16px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 8px 32px var(--shadow-color);
   animation: alarm-slide-in 0.3s ease-out;
 }
 
 .alarm-card--overdue {
   border-color: var(--bad);
-  box-shadow: 0 0 20px rgba(229, 62, 62, 0.3), 0 8px 32px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 0 20px rgba(229, 62, 62, 0.3), 0 8px 32px var(--shadow-color);
 }
 
 @keyframes alarm-slide-in {
@@ -121,7 +121,7 @@
 .alarm-actions .alarm-btn--dismiss {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--fg-on-accent);
   font-weight: 600;
 }
 

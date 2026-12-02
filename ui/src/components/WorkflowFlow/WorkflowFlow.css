@@ -527,7 +527,7 @@
   transform: scale(1);
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--fg-on-accent);
   pointer-events: auto;
 }
 
@@ -806,7 +806,7 @@
   border-radius: 6px;
   margin-top: 4px;
   z-index: 10;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 4px 12px var(--shadow-color);
 }
 
 .wf-dropdown-group {
@@ -1231,7 +1231,7 @@
   border-radius: 8px;
   padding: 4px;
   min-width: 160px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 4px 16px var(--shadow-color);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1273,7 +1273,7 @@
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1290,7 +1290,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 16px 64px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 16px 64px var(--shadow-color);
 }
 
 .wf-inspector-header {
@@ -1783,17 +1783,17 @@
 
 .wf-node-status.wf-status-completed {
   background: #4caf50;
-  color: #fff;
+  color: var(--fg-on-status);
 }
 
 .wf-node-status.wf-status-failed {
   background: var(--bad);
-  color: #fff;
+  color: var(--fg-on-status);
 }
 
 .wf-node-status.wf-status-running {
   background: hsl(210, 80%, 50%);
-  color: #fff;
+  color: var(--fg-on-status);
   animation: wf-status-pulse 1s ease-in-out infinite;
 }
 
@@ -1867,12 +1867,12 @@
   z-index: 3;
   transition: border-color 0.15s, background 0.15s, color 0.15s, transform 0.15s;
   pointer-events: auto;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 2px 8px var(--shadow-color);
 }
 
 .wf-node-run-btn:hover:not(:disabled) {
   background: var(--accent);
-  color: #fff;
+  color: var(--fg-on-accent);
   transform: scale(1.15);
   box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent);
 }
@@ -1894,7 +1894,7 @@
 
 .wf-node-run-btn.wf-run-has-data:hover:not(:disabled) {
   background: #4caf50;
-  color: #fff;
+  color: var(--fg-on-status);
   box-shadow: 0 0 12px color-mix(in srgb, #4caf50 40%, transparent);
 }
 
@@ -1914,7 +1914,7 @@
   border-radius: 8px;
   padding: 4px;
   min-width: 200px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 8px 32px var(--shadow-color-strong);
 }
 
 .wf-trigger-run-option {
@@ -1977,7 +1977,7 @@
   position: fixed;
   inset: 0;
   z-index: 100;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1991,7 +1991,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 12px 48px var(--shadow-color);
 }
 
 .wf-payload-header {
@@ -2090,7 +2090,7 @@
   background: color-mix(in srgb, var(--bad) 12%, var(--bg-panel));
   border: 1px solid var(--bad);
   border-radius: 8px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 4px 16px var(--shadow-color);
   cursor: pointer;
   max-width: 500px;
 }
@@ -2725,7 +2725,7 @@
 .wf-test-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--backdrop);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2739,7 +2739,7 @@
   width: 520px;
   max-height: 80vh;
   overflow-y: auto;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 20px 60px var(--shadow-color);
 }
 
 .wf-test-header {
@@ -2975,7 +2975,7 @@
 .wf-test-btn.primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: white;
+  color: var(--fg-on-accent);
 }
 
 .wf-test-btn:disabled {

@@ -55,7 +55,7 @@
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-lg);
   background: var(--bg-panel);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 8px 28px var(--shadow-color);
   overflow: hidden;
   pointer-events: none;
 }
@@ -92,7 +92,7 @@
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-lg);
   background: var(--bg-panel);
-  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 10px 34px var(--shadow-color);
   padding: 10px;
   display: flex;
   flex-direction: column;
@@ -156,7 +156,7 @@
 .nxb-shot {
   border: 1px solid var(--border-soft);
   border-radius: var(--radius);
-  background: var(--bg-inset, var(--bg-panel));
+  background: var(--bg-inset);
   overflow: hidden;
   display: flex;
   align-items: center;

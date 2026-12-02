@@ -48,7 +48,7 @@
   font-size: 13px;
   cursor: pointer;
 }
-.cal-header button:hover { background: var(--bg-hover, var(--bg-panel)); }
+.cal-header button:hover { background: var(--bg-hover); }
 .cal-header button.active {
   background: var(--accent);
   color: var(--fg-on-accent);
@@ -148,7 +148,7 @@
 .cal-week-cell {
   position: relative;
   border-right: 1px solid var(--border);
-  border-top: 1px solid var(--border-soft, var(--border));
+  border-top: 1px solid var(--border-soft);
   height: 40px;
   cursor: pointer;
 }
@@ -177,6 +177,11 @@
 .cal-event--failed { background: #dc2626; color: var(--fg-on-status); }
 .cal-event--triggered { background: #7c3aed; color: var(--fg-on-status); }
 .cal-event--in_progress { background: #7c3aed; color: var(--fg-on-status); }
+/* The next few rules sit on an *event's own colour* (user-chosen, arbitrary
+   hue), not on a theme surface. Their literal white/black is "lighten this
+   chip" / "darken this chip", which must keep its direction in both
+   brightness modes -- a color-mix on --fg would invert in dark mode. Left
+   literal on purpose; do not route these through the theme tokens. */
 .cal-event-chat-btn {
   background: rgba(255, 255, 255, 0.18);
   border: none;
@@ -206,7 +211,8 @@
   font-size: 11px;
   z-index: 1;
   cursor: pointer;
-  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 0 var(--shadow-color);
+  /* Darkening edge on the event's own colour -- literal, see note above. */
   outline: 1px solid rgba(0, 0, 0, 0.15);
   outline-offset: -1px;
 }
@@ -280,6 +286,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  /* Darkening edge on the event's own colour -- literal, see note above. */
   outline: 1px solid rgba(0, 0, 0, 0.15);
   outline-offset: -1px;
 }
@@ -288,7 +295,7 @@
 .cal-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--backdrop);
   display: flex;
   align-items: center;
   justify-content: center;

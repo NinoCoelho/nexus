@@ -185,7 +185,7 @@
   border-radius: 8px;
   border: none;
   background: var(--bad);
-  color: #fff;
+  color: var(--fg-on-status);
   cursor: pointer;
   font-size: 13px;
 }

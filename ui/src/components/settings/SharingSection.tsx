@@ -266,7 +266,7 @@ export default function SharingSection() {
                         wordBreak: "break-all",
                         userSelect: "all",
                         padding: "5px 7px",
-                        background: "var(--bg-inset, var(--bg-inset))",
+                        background: "var(--bg-inset)",
                         borderRadius: 4,
                       }}
                     >
@@ -299,7 +299,7 @@ export default function SharingSection() {
                           fontSize: 22,
                           letterSpacing: 4,
                           padding: "8px 12px",
-                          background: "var(--bg-inset, var(--bg-inset))",
+                          background: "var(--bg-inset)",
                           borderRadius: 6,
                           textAlign: "center",
                           userSelect: "all",

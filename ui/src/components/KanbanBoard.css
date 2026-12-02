@@ -27,7 +27,7 @@
   color: var(--fg);
   cursor: pointer;
 }
-.kanban-pill:hover { background: var(--bg-hover, var(--bg-panel)); }
+.kanban-pill:hover { background: var(--bg-hover); }
 
 .kanban-lanes {
   display: flex;
@@ -431,7 +431,7 @@
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 8px 28px var(--shadow-color-strong), 0 0 0 1px var(--shadow-color);
   z-index: 300;
   display: flex;
   flex-direction: column;
@@ -474,7 +474,7 @@
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 8px 28px var(--shadow-color-strong), 0 0 0 1px var(--shadow-color);
   z-index: 310;
   display: flex;
   flex-direction: column;

@@ -82,7 +82,7 @@
   background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  box-shadow: 0 10px 30px color-mix(in srgb, var(--bg) 70%, transparent);
+  box-shadow: var(--shadow-lg);
 }
 
 .agent-status-pop-head {

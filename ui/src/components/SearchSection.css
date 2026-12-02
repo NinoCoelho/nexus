@@ -73,7 +73,7 @@
 }
 
 .search-status.ok {
-  color: var(--accent, var(--fg));
+  color: var(--accent);
 }
 
 .search-empty {

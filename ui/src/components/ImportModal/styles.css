@@ -1,7 +1,7 @@
 .import-modal-dialog {
   background: var(--bg);
   border-radius: 12px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 20px 60px var(--shadow-color-strong);
   max-height: 85vh;
   max-width: 680px;
   min-height: 400px;

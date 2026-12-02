@@ -55,9 +55,9 @@
   align-items: center;
   padding: 2px 8px;
   border-radius: 999px;
-  border: 1px solid var(--accent-lo, var(--border-soft));
+  border: 1px solid var(--accent-lo);
   background: var(--accent-bg);
-  color: var(--accent, var(--fg-faint));
+  color: var(--accent);
   font-size: 11px;
   font-weight: 500;
   white-space: nowrap;
@@ -361,8 +361,8 @@ button.bots-meta-chip:hover {
 }
 
 .bots-session-action--danger:hover {
-  color: var(--bad, var(--fg));
-  border-color: var(--bad, var(--border));
+  color: var(--bad);
+  border-color: var(--bad);
 }
 
 .bots-activity-row {
@@ -515,9 +515,9 @@ button.bots-meta-chip:hover {
   font-size: 12.5px;
   font-family: inherit;
   border-radius: var(--radius);
-  border: 1px solid var(--accent-lo, var(--border));
+  border: 1px solid var(--accent-lo);
   background: var(--accent-bg);
-  color: var(--accent, var(--fg));
+  color: var(--accent);
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
@@ -579,7 +579,7 @@ button.bots-meta-chip:hover {
 /* A busy bot's card gets a quiet accent edge instead of a second animation —
    a grid of pulsing cards would be noise, not information. */
 .view-card--busy {
-  border-color: var(--accent-lo, var(--accent));
+  border-color: var(--accent-lo);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -611,7 +611,7 @@ button.bots-meta-chip:hover {
 
 .bots-delete-bot-btn:hover:not(:disabled) {
   background: var(--bad);
-  color: #fff;
+  color: var(--fg-on-status);
 }
 
 .bots-delete-bot-btn:disabled {

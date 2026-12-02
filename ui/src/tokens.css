@@ -120,6 +120,7 @@
   --bubble-code-bg_dk: hsl(174, 18%, 88%);     --bubble-code-bg_lt: hsl(200, 10%, 92%);
 
   --shadow-color_dk: rgba(0,0,0,0.40); --shadow-color_lt: rgba(0,0,0,0.10);
+  --shadow-strong_dk: rgba(0,0,0,0.60); --shadow-strong_lt: rgba(0,0,0,0.20);
 }
 
 [data-theme="mermaidcore"] {
@@ -155,6 +156,8 @@
 
   --shadow-color: color-mix(in srgb, var(--shadow-color_lt) calc(var(--brightness) * 100%), var(--shadow-color_dk));
   --shadow: 0 2px 8px var(--shadow-color);
+  --shadow-color-strong: color-mix(in srgb, var(--shadow-strong_lt) calc(var(--brightness) * 100%), var(--shadow-strong_dk));
+  --shadow-lg: 0 10px 30px var(--shadow-color-strong);
   --bg-blur: color-mix(in srgb, var(--bg) 85%, transparent);
   --backdrop: color-mix(in srgb, var(--bg-inset) 60%, transparent);
 
@@ -199,6 +202,7 @@
   --bubble-code-bg_dk: hsl(35, 14%, 86%);     --bubble-code-bg_lt: hsl(30, 10%, 92%);
 
   --shadow-color_dk: rgba(0,0,0,0.35); --shadow-color_lt: rgba(0,0,0,0.08);
+  --shadow-strong_dk: rgba(0,0,0,0.52); --shadow-strong_lt: rgba(0,0,0,0.16);
 }
 
 [data-theme="neutrals"] {
@@ -234,6 +238,8 @@
 
   --shadow-color: color-mix(in srgb, var(--shadow-color_lt) calc(var(--brightness) * 100%), var(--shadow-color_dk));
   --shadow: 0 2px 8px var(--shadow-color);
+  --shadow-color-strong: color-mix(in srgb, var(--shadow-strong_lt) calc(var(--brightness) * 100%), var(--shadow-strong_dk));
+  --shadow-lg: 0 10px 30px var(--shadow-color-strong);
   --bg-blur: color-mix(in srgb, var(--bg) 85%, transparent);
   --backdrop: color-mix(in srgb, var(--bg-inset) 60%, transparent);
 
@@ -278,6 +284,7 @@
   --bubble-code-bg_dk: hsl(0, 0%, 18%);     --bubble-code-bg_lt: hsl(0, 0%, 93%);
 
   --shadow-color_dk: rgba(0,0,0,0.50); --shadow-color_lt: rgba(0,0,0,0.08);
+  --shadow-strong_dk: rgba(0,0,0,0.75); --shadow-strong_lt: rgba(0,0,0,0.16);
 }
 
 [data-theme="neon"] {
@@ -313,6 +320,8 @@
 
   --shadow-color: color-mix(in srgb, var(--shadow-color_lt) calc(var(--brightness) * 100%), var(--shadow-color_dk));
   --shadow: 0 2px 8px var(--shadow-color);
+  --shadow-color-strong: color-mix(in srgb, var(--shadow-strong_lt) calc(var(--brightness) * 100%), var(--shadow-strong_dk));
+  --shadow-lg: 0 10px 30px var(--shadow-color-strong);
   --bg-blur: color-mix(in srgb, var(--bg) 85%, transparent);
   --backdrop: color-mix(in srgb, var(--bg-inset) 60%, transparent);
 
@@ -359,6 +368,7 @@
   --bubble-code-bg_dk: hsl(140, 6%, 86%);      --bubble-code-bg_lt: hsl(40, 8%, 91%);
 
   --shadow-color_dk: rgba(0,0,0,0.35); --shadow-color_lt: rgba(0,0,0,0.08);
+  --shadow-strong_dk: rgba(0,0,0,0.52); --shadow-strong_lt: rgba(0,0,0,0.16);
 }
 
 [data-theme="biophilic"] {
@@ -394,6 +404,8 @@
 
   --shadow-color: color-mix(in srgb, var(--shadow-color_lt) calc(var(--brightness) * 100%), var(--shadow-color_dk));
   --shadow: 0 2px 8px var(--shadow-color);
+  --shadow-color-strong: color-mix(in srgb, var(--shadow-strong_lt) calc(var(--brightness) * 100%), var(--shadow-strong_dk));
+  --shadow-lg: 0 10px 30px var(--shadow-color-strong);
   --bg-blur: color-mix(in srgb, var(--bg) 85%, transparent);
   --backdrop: color-mix(in srgb, var(--bg-inset) 60%, transparent);
 

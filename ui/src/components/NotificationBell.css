@@ -22,7 +22,7 @@
   line-height: 16px;
   text-align: center;
   pointer-events: none;
-  box-shadow: 0 0 0 2px var(--bg-blur, var(--bg));
+  box-shadow: 0 0 0 2px var(--bg-blur);
 }
 
 .nx-bell-panel {
@@ -238,7 +238,7 @@
 .nx-bell-jump {
   background: transparent;
   border: none;
-  color: var(--accent-hi, var(--accent-lo));
+  color: var(--accent-hi);
   font-size: 11px;
   text-align: left;
   padding: 0;

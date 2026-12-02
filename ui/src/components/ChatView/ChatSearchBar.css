@@ -6,7 +6,7 @@
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  background: var(--bg-blur, var(--bg));
+  background: var(--bg-blur);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-soft);
@@ -29,7 +29,7 @@
 }
 
 .chat-search-input:focus {
-  border-color: var(--accent, var(--border));
+  border-color: var(--accent);
 }
 
 .chat-search-count {

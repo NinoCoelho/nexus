@@ -145,7 +145,7 @@
   font-size: 14px;
   padding: 0 8px;
   cursor: pointer;
-  border-left: 1px solid rgba(0, 0, 0, 0.06);
+  border-left: 1px solid var(--border-soft);
   display: inline-flex;
   align-items: center;
   opacity: 0;
@@ -166,7 +166,7 @@
   padding: 0 8px;
   display: inline-flex;
   align-items: center;
-  border-left: 1px solid rgba(0, 0, 0, 0.06);
+  border-left: 1px solid var(--border-soft);
   font-size: 12px;
   line-height: 1;
 }
@@ -269,7 +269,7 @@
 }
 .data-dash-table-card:hover {
   border-color: var(--accent-lo);
-  background: var(--bg-panel, var(--bg-panel));
+  background: var(--bg-panel);
 }
 
 .data-dash-table-card-head {
@@ -388,7 +388,7 @@
   line-height: 1;
 }
 .data-dash-widget-size-btn:hover {
-  background: var(--bg-panel, var(--bg-panel));
+  background: var(--bg-panel);
   color: var(--fg);
 }
 .data-dash-widget-size-btn--active {
@@ -445,7 +445,7 @@
   line-height: 1;
 }
 .data-dash-widget-btn:hover:not(:disabled) {
-  background: var(--bg-panel, var(--bg-panel));
+  background: var(--bg-panel);
   color: var(--fg);
   border-color: var(--accent-lo);
 }
@@ -1043,7 +1043,7 @@
 
 .qa-inline-add {
   background: var(--accent);
-  color: #fff;
+  color: var(--fg-on-accent);
   border: none;
   border-radius: var(--radius);
   padding: 5px 12px;
@@ -1067,7 +1067,7 @@
 
 .dt-action-btn--primary {
   background: var(--accent);
-  color: #fff;
+  color: var(--fg-on-accent);
   border: none;
   border-radius: var(--radius);
   padding: 6px 16px;

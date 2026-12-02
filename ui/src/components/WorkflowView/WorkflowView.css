@@ -70,6 +70,8 @@
   width: 14px;
   height: 14px;
   border-radius: 50%;
+  /* Literal white on purpose: the knob rides an --accent track when on and a
+     grey one when off, so neither --fg-on-accent nor --fg-on-status fits. */
   background: #fff;
   transition: transform 0.15s;
   pointer-events: none;

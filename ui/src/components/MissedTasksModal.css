@@ -17,7 +17,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-lg, 8px);
   padding: 18px 20px 16px;
-  box-shadow: var(--shadow, 0 8px 32px rgba(0, 0, 0, 0.4));
+  box-shadow: var(--shadow, 0 8px 32px var(--shadow-color));
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -116,7 +116,7 @@
 }
 @keyframes missed-spin { to { transform: rotate(360deg); } }
 
-.missed-check { color: var(--ok, var(--accent)); font-size: 14px; }
+.missed-check { color: var(--ok); font-size: 14px; }
 .missed-error-icon { color: var(--bad); font-size: 14px; }
 
 .missed-row--done { opacity: 0.5; }

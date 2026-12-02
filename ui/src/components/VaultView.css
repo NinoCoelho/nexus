@@ -369,10 +369,10 @@
   position: absolute;
   top: calc(100% + 4px);
   right: 0;
-  background: var(--bg-panel, var(--bg));
+  background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 6px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 8px 20px var(--shadow-color);
   display: flex;
   flex-direction: column;
   min-width: 120px;

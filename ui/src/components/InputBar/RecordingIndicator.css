@@ -61,7 +61,7 @@
 
 .recording-bar {
   width: 3px;
-  background: var(--accent, var(--fg));
+  background: var(--accent);
   border-radius: 2px;
   transition: height 80ms linear;
   min-height: 2px;
@@ -78,7 +78,7 @@
   left: 0;
   bottom: 0;
   height: 2px;
-  background: var(--accent, var(--fg));
+  background: var(--accent);
   border-radius: 1px;
   transition: width 100ms linear;
 }
