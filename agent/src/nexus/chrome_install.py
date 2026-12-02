@@ -68,7 +68,9 @@ def install(*, port: int | None = None, open_browser: bool = True) -> int:
     if DEST_DIR.exists():
         shutil.rmtree(DEST_DIR)
     DEST_DIR.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(src, DEST_DIR)
+    # `tests/` is a dev-only node script (chrome/tests/panel_turns.test.js) and
+    # has no business inside the user's browser profile.
+    shutil.copytree(src, DEST_DIR, ignore=shutil.ignore_patterns("tests"))
     print(f"extension {version} installed at {DEST_DIR}")
     if not open_browser:
         return 0

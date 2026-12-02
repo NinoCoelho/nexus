@@ -68,6 +68,10 @@ const chat = {
   pendingHitl: null,
   snapshotUrl: "",
   queue: [],
+  // Set by the stream's `turn_settled`: the runner finalized and no further
+  // turn will chain, so the follow-up poll (watchChainedTurn) can stand down.
+  // Cleared whenever a new turn begins.
+  settled: false,
 };
 
 function normalizedUrl(u) {
@@ -1526,8 +1530,10 @@ function send() {
     chat.messages.push({ role: "user", text });
     const asst = { role: "assistant", text: "", thinking: "", tools: [], streaming: true };
     chat.messages.push(asst);
+    const sink = turnSink(asst);
     renderAll();
     chat.streaming = true;
+    chat.settled = false;
     chat.ctrl = new AbortController();
     setBusy(true);
     return fetch(`${apiBase()}/chat/stream`, {
@@ -1552,7 +1558,7 @@ function send() {
         } catch (_) {}
         throw new Error(detail);
       }
-      await readSse(res, (ev, data) => handleEvent(asst, ev, data));
+      await readSse(res, (ev, data) => handleEvent(sink, ev, data));
     });
   }).catch((err) => {
     if (err && err.name === "AbortError") return;
@@ -1651,13 +1657,19 @@ function onQueueEvent(kind, data) {
     renderQueue();
     return;
   }
-  // user_injected: promote the chip to a user bubble. Mid-turn injection
-  // slots it before the streaming assistant; a chained turn (after done)
-  // seeds a fresh streaming assistant and re-arms the busy state.
+  // user_injected: promote the chip to a user bubble. Nothing more.
+  //
+  // It fires for BOTH deliveries — mid-turn injection at a tool boundary (no
+  // new turn) and a chained follow-up turn (new turn). It used to seed a fresh
+  // assistant bubble and re-arm busy in the chained case, which raced the
+  // chained turn's own `turn_started` arriving on the open stream: the reply
+  // streamed into the previous bubble while this empty one sat below it.
+  // `turn_started` owns bubble creation now, and dedups against the user
+  // bubble added here (same bare text on both paths).
   chat.queue = chat.queue.filter((q) => q.qid !== data.qid && q.text !== data.text);
   renderQueue();
-  // Team round passes inject TEAM_MARKER@handle — render the pass chip;
-  // the assistant side arrives via the chained turn (attachActiveTurn).
+  // Team round passes inject TEAM_MARKER@handle — render the pass chip; the
+  // assistant side arrives with the chained turn.
   if ((data.text || "").startsWith(TEAM_MARKER)) {
     chat.messages.push({ role: "pass", text: data.text.slice(TEAM_MARKER.length).trim() });
     renderAll();
@@ -1665,16 +1677,14 @@ function onQueueEvent(kind, data) {
   }
   const msgs = chat.messages;
   const last = msgs[msgs.length - 1];
-  if (last && last.role === "assistant" && last.streaming) {
-    msgs.splice(msgs.length - 1, 0, { role: "user", text: data.text || "" });
-    renderAll();
-  } else {
-    msgs.push({ role: "user", text: data.text || "" });
-    msgs.push({ role: "assistant", text: "", thinking: "", tools: [], streaming: true });
-    chat.streaming = true;
-    setBusy(true);
-    renderAll();
-  }
+  const trailingLive = last && last.role === "assistant" && last.streaming;
+  // In front of a live bubble (mid-turn injection), else at the end (chained —
+  // turn_started will add the assistant bubble after it).
+  msgs.splice(trailingLive ? msgs.length - 1 : msgs.length, 0, {
+    role: "user",
+    text: data.text || "",
+  });
+  renderAll();
 }
 
 async function readSse(res, onEvent) {
@@ -1729,10 +1739,120 @@ function parseFrame(frame) {
   return null;
 }
 
-function handleEvent(asst, ev, data) {
+/**
+ * Start a turn sink for a stream.
+ *
+ * One stream can carry MORE than one turn: the server holds /chat/stream open
+ * past `done` and closes it only on `turn_settled`, so a queued message that
+ * chains a follow-up turn arrives on the same connection. This used to pass
+ * the assistant bubble straight into handleEvent, captured in a closure for
+ * the life of the stream — so a chained turn's deltas were appended to the
+ * PREVIOUS turn's bubble. The sink is the indirection that lets `turn_started`
+ * move the target.
+ */
+function turnSink(asst) {
+  return { asst };
+}
+
+/**
+ * `turn_started` — the server's authoritative "a turn is now running, and this
+ * is its user message". Ported from the web UI's applyTurnStartedEvent
+ * (ui/src/hooks/streamEventHandlers.ts) so both surfaces agree.
+ *
+ * It fires for turns this panel did not start (Telegram, a schedule, the
+ * coordinator, a team pass) as well as our own, so it has to tell them apart.
+ * The dedup is an exact text match, which works because the payload is
+ * `display_fields(message)` — the server strips the panel's <context> preamble
+ * before publishing (server/message_display.py), so it equals the bare text we
+ * rendered, not the preamble'd string we posted.
+ *
+ * A team round pass is a handoff, not something a person said, so it renders as
+ * the same subtle "→ @handle" chip onQueueEvent uses rather than a user bubble.
+ * (The web UI carries it as a field on the user message; this renderer has a
+ * dedicated role for it, so match the renderer.) Its `team_pass` is the same
+ * "@handle" string onQueueEvent puts in the chip, which is what lets one dedup
+ * cover both shapes — otherwise every pass would render twice.
+ */
+function applyTurnStarted(sink, data) {
+  const pass = data.team_pass || "";
+  const text = data.message || "";
+  if (!pass && !text) return;
+  const msgs = chat.messages;
+  // Only an entry AFTER the last settled assistant can belong to this turn;
+  // an identical one further back is an earlier turn's.
+  let lastSettled = -1;
+  for (let i = msgs.length - 1; i >= 0; i--) {
+    if (msgs[i].role === "assistant" && !msgs[i].streaming) {
+      lastSettled = i;
+      break;
+    }
+  }
+  // A still-streaming trailing assistant is the turn that has not finished
+  // rendering yet. `done` settles it, which is what makes this check tell
+  // "injected mid-turn" apart from "chained after it ended".
+  const liveAsst = () => {
+    const last = msgs[msgs.length - 1];
+    return last && last.role === "assistant" && last.streaming ? last : null;
+  };
+
+  // 1 — the turn's own entry, unless it is already on screen: our locally
+  //     echoed message, or a chip user_injected just promoted.
+  const shown = msgs.some((m, i) =>
+    i > lastSettled &&
+    (pass
+      ? m.role === "pass" && m.text === pass
+      : m.role === "user" && m.text === text),
+  );
+  if (!shown) {
+    const bubble = pass ? { role: "pass", text: pass } : { role: "user", text };
+    if (!pass && data.origin && data.origin !== "web") bubble.origin = data.origin;
+    // In front of a live bubble, which belongs to the turn still finishing.
+    msgs.splice(liveAsst() ? msgs.length - 1 : msgs.length, 0, bubble);
+  }
+
+  // 2 — a live assistant bubble for THIS turn, and point the sink at it. Kept
+  //     separate from step 1 on purpose: the two conditions are independent.
+  //     A chained turn arrives with its user entry already shown (step 1 is a
+  //     no-op) but still needs a fresh bubble, and collapsing the two is how
+  //     the second reply ended up appended to the first.
+  let asst = liveAsst();
+  if (!asst) {
+    asst = { role: "assistant", text: "", thinking: "", tools: [], streaming: true };
+    msgs.push(asst);
+    chat.streaming = true;
+    setBusy(true);
+  }
+  sink.asst = asst;
+  renderAll();
+}
+
+function handleEvent(sink, ev, data) {
+  if (ev === "turn_started") {
+    applyTurnStarted(sink, data);
+    return;
+  }
+  if (ev === "turn_settled") {
+    // The real terminal marker: the runner finalized and will chain nothing
+    // more. `done` no longer ends a stream, so this is what tells the panel
+    // to stop hunting for a follow-up turn (watchChainedTurn).
+    if (sink.asst) sink.asst.streaming = false;
+    chat.streaming = false;
+    chat.settled = true;
+    renderAll();
+    setBusy(false);
+    return;
+  }
+  const asst = sink.asst;
+  if (!asst) return;
   if (ev === "delta") {
     asst.text += data.text || "";
     liveUpdate(asst);
+  } else if (ev === "team_cascade_capped") {
+    chat.messages.push({
+      role: "info",
+      text: `team cascade stopped at the ${data.max}-pass cap`,
+    });
+    renderAll();
   } else if (ev === "thinking") {
     asst.thinking += data.text || "";
     liveUpdate(asst);
@@ -1755,6 +1875,13 @@ function handleEvent(asst, ev, data) {
     asst.model = data.model || (data.usage && data.usage.model) || asst.model;
     asst.note = "";
     if (!asst.error) status("");
+    // Settle the bubble here, not at `turn_settled`. `done` means this turn's
+    // reply is complete, and a chained turn may follow on the same stream —
+    // leaving it marked streaming made `user_injected` slot the queued message
+    // *before* the reply it came after, and left applyTurnStarted unable to
+    // tell it needed a new bubble. liveUpdate finalizes the markdown and drops
+    // the caret in the same pass.
+    asst.streaming = false;
     liveUpdate(asst);
   } else if (ev === "error") {
     asst.error = data.detail || data.reason || "unknown error";
@@ -1896,6 +2023,7 @@ function resetChatState() {
   chat.pendingHitl = null;
   chat.snapshotUrl = "";
   chat.queue = [];
+  chat.settled = false;
   resetActivity();
   closeMention();
   renderAll();
@@ -1980,12 +2108,14 @@ async function attachActiveTurn(depth) {
   resetActivity();
   const asst = { role: "assistant", text: "", thinking: "", tools: [], streaming: true };
   chat.messages.push(asst);
+  const sink = turnSink(asst);
   chat.streaming = true;
+  chat.settled = false;
   setBusy(true);
   renderAll();
   try {
     const res = await fetch(`${apiBase()}/chat/${state.sessionId}/turn/stream?client=panel`);
-    await readSse(res, (ev, data) => handleEvent(asst, ev, data));
+    await readSse(res, (ev, data) => handleEvent(sink, ev, data));
   } catch (_) {}
   const last = chat.messages[chat.messages.length - 1];
   if (last && last.role === "assistant") last.streaming = false;
@@ -1999,7 +2129,12 @@ async function attachActiveTurn(depth) {
 function watchChainedTurn() {
   // Team round passes chain as separate turns — poll for the next one a
   // few times before giving up (bounded: 6 hops).
-  if (state.closed || chainHops >= 6) return;
+  //
+  // This is now a fallback, not the primary path: a chained turn arrives on
+  // the stream we are already reading and announces itself with
+  // `turn_started`. The poll only covers a stream that dropped. `settled`
+  // means the runner told us it finalized, so there is nothing to find.
+  if (state.closed || chat.settled || chainHops >= 6) return;
   const token = ++attachToken;
   setTimeout(async () => {
     if (token !== attachToken || state.closed || chat.streaming) return;
@@ -2080,7 +2215,9 @@ async function runForward({ bot, sessionId, projectId, text }) {
   chat.messages.push({ role: "info", text: `forwarded to ${bot.kind === "coordinator" ? "★" : "@"}${bot.handle}` });
   const asst = { role: "assistant", text: "", thinking: "", tools: [], streaming: true };
   chat.messages.push(asst);
+  const sink = turnSink(asst);
   chat.streaming = true;
+  chat.settled = false;
   chat.ctrl = new AbortController();
   setBusy(true);
   renderAll();
@@ -2105,7 +2242,7 @@ async function runForward({ bot, sessionId, projectId, text }) {
       } catch (_) {}
       throw new Error(detail);
     }
-    await readSse(res, (ev, data) => handleEvent(asst, ev, data));
+    await readSse(res, (ev, data) => handleEvent(sink, ev, data));
   } catch (err) {
     if (err && err.name !== "AbortError") status(`forward failed: ${err.message}`);
   } finally {

@@ -181,7 +181,5 @@
   --shadow-color: color-mix(in srgb, var(--shadow-color_lt) calc(var(--brightness) * 100%), var(--shadow-color_dk));
   --shadow: 0 2px 8px var(--shadow-color);
 
-  --muted: var(--fg-dim);
-  --error: var(--bad);
   --accent-bg: color-mix(in srgb, var(--accent) 14%, transparent);
 }
