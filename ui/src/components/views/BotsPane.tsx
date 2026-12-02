@@ -43,6 +43,7 @@ import ProjectEditModal from "../Sidebar/ProjectEditModal";
 import DeleteBotModal from "../Sidebar/DeleteBotModal";
 import BotBrowserPanel from "../BotBrowserPanel";
 import { botActivityLabel, type BotActivityState } from "../../hooks/useBotActivity";
+import type { BotTab } from "../../routes";
 import { useToast } from "../../toast/ToastProvider";
 import "./BotsPane.css";
 import "./views.css";
@@ -64,6 +65,10 @@ interface Props {
   onOpenInVault: (path: string) => void;
   /** Live per-bot state (thinking/browsing/working) from useBotActivity. */
   activity?: Map<string, BotActivityState>;
+  /** Active workspace tab — controlled by App so it is addressable as
+   * `#/bots/<id>/<tab>` and the header's browser chip can link straight here. */
+  tab: BotTab;
+  onTabChange: (tab: BotTab) => void;
   /** Bumped when sessions/bots change so the pane refreshes. */
   refreshKey: number;
   /** Bump after mutations so the rest of the app refreshes too. */
@@ -118,6 +123,8 @@ export default function BotsPane({
   onOpenActivitySession,
   onOpenInVault,
   activity,
+  tab,
+  onTabChange,
   refreshKey,
   onRefresh,
 }: Props) {
@@ -130,7 +137,6 @@ export default function BotsPane({
   const [editId, setEditId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [messageHits, setMessageHits] = useState<SessionSearchResult[]>([]);
-  const [tab, setTab] = useState<"thread" | "activity" | "browser">("thread");
   const [botRuns, setBotRuns] = useState<BotActivity[] | null>(null);
   const [archiveBusy, setArchiveBusy] = useState<Set<string>>(new Set());
   const [deleteTarget, setDeleteTarget] = useState<Bot | null>(null);
@@ -151,9 +157,11 @@ export default function BotsPane({
   const isMain = selectedId === "main";
   const selected = bots.find((b) => b.id === selectedId) ?? null;
 
+  // No tab reset here any more: the tab lives in the URL, so App already set
+  // it for this selection. Resetting would fight a deep link — arriving on
+  // `#/bots/<id>/browser` would flip straight back to Thread.
   useEffect(() => {
     setSelectedFull(null);
-    setTab("thread");
     setQuery("");
     setMessageHits([]);
     setBotRuns(null);
@@ -563,21 +571,21 @@ export default function BotsPane({
         <div className="bots-tabs">
           <button
             className={`bots-tab${tab === "thread" ? " bots-tab--active" : ""}`}
-            onClick={() => setTab("thread")}
+            onClick={() => onTabChange("thread")}
             title="This bot's conversation"
           >
             Thread
           </button>
           <button
             className={`bots-tab${tab === "activity" ? " bots-tab--active" : ""}`}
-            onClick={() => setTab("activity")}
+            onClick={() => onTabChange("activity")}
             title="Workflow and scheduled runs this bot owns"
           >
             Activity
           </button>
           <button
             className={`bots-tab${tab === "browser" ? " bots-tab--active" : ""}`}
-            onClick={() => setTab("browser")}
+            onClick={() => onTabChange("browser")}
             title="This bot's own Chrome, with its own logins"
           >
             Browser
@@ -619,7 +627,7 @@ export default function BotsPane({
             ))}
           </div>
         ) : (
-          <BotBrowserPanel contextKey={`project:${selectedId}`} />
+          <BotBrowserPanel contextKey={isMain ? "main" : `project:${selectedId}`} />
         )}
 
         <div className="bots-danger-zone">

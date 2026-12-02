@@ -31,7 +31,7 @@ import { fetchBotDirectory } from "./hooks/useBotDirectory";
 import { ArrowLeft } from "lucide-react";
 import { useToast } from "./toast/ToastProvider";
 import { NEW_KEY, emptyState, freshSessionId } from "./types/chat";
-import { useAppRoute, type AnyView } from "./routes";
+import { useAppRoute, botsPath, parseBotsPath, type AnyView, type BotTab } from "./routes";
 import { useChatSession } from "./hooks/useChatSession";
 import { useCoordinator } from "./hooks/useCoordinator";
 import { useSettings } from "./hooks/useSettings";
@@ -105,7 +105,14 @@ export default function App() {
   /** Selected bot in the Bots view — shared by the sidebar bots list and the
    * workspace pane ("main" = the coordinator/main bot). */
   const [botsSelectedId, setBotsSelectedId] = useState<string | null>(
-    () => (route.view === "bots" ? route.path ?? null : null),
+    () => (route.view === "bots" ? parseBotsPath(route.path).id : null),
+  );
+  /** Active tab of the selected bot's workspace. Lives here rather than in
+   * BotsPane so it is addressable (`#/bots/<id>/browser`) — which is what
+   * lets the header's browser chip link to the live view instead of
+   * rendering a second one. */
+  const [botsTab, setBotsTab] = useState<BotTab>(
+    () => (route.view === "bots" ? parseBotsPath(route.path).tab : "thread"),
   );
   /** True while a bot chat owns the main pane in the Bots view (the
    * workspace hides behind it until the user goes back). */
@@ -176,7 +183,9 @@ export default function App() {
       setCalendarSelectedPath(p);
     }
     if (route.view === "bots" && p && p !== lastRoutePathRef.current) {
-      setBotsSelectedId(p);
+      const { id, tab } = parseBotsPath(p);
+      setBotsSelectedId(id);
+      setBotsTab(tab);
       setBotsChatOpen(false);
     }
     lastRoutePathRef.current = p;
@@ -413,13 +422,29 @@ export default function App() {
     setView("bots");
   }, [_handleNewChat, clearPendingRequest, setView]);
 
-  /** Opens a bot's workspace (`#/bots/<id>` or the sidebar ⚙ button) —
-   * the workspace, not a chat, owns the main pane. */
-  const handleOpenBot = useCallback((id: string | null) => {
+  /** Opens a bot's workspace (`#/bots/<id>[/<tab>]` or the sidebar ⚙ button) —
+   * the workspace, not a chat, owns the main pane. Omitting `tab` lands on
+   * Thread, which is what every existing caller wants. */
+  const handleOpenBot = useCallback((id: string | null, tab: BotTab = "thread") => {
     setBotsSelectedId(id);
+    setBotsTab(tab);
     setBotsChatOpen(false);
-    setView("bots", id);
+    setView("bots", id ? botsPath(id, tab) : null);
   }, [setView]);
+
+  /** Tab switch inside the workspace. Goes through the router so the tab is
+   * shareable and Back returns to the previous one. */
+  const handleBotTabChange = useCallback((tab: BotTab) => {
+    setBotsTab(tab);
+    if (botsSelectedId) setView("bots", botsPath(botsSelectedId, tab));
+  }, [botsSelectedId, setView]);
+
+  /** Header browser chip → the live view for the open chat's own bot. Also
+   * drops the chat overlay, since the workspace has to be visible for its
+   * Browser tab to show. */
+  const handleOpenBrowserView = useCallback(() => {
+    handleOpenBot(activeBotId, "browser");
+  }, [handleOpenBot, activeBotId]);
 
   // ── Bot mentions & forwarding ─────────────────────────────────────────
   //
@@ -829,6 +854,7 @@ export default function App() {
             <>
               <BrowserIndicator
                 contextKey={activeProjectId ? `project:${activeProjectId}` : "main"}
+                onOpen={handleOpenBrowserView}
               />
               <GlobalSpinner jobs={runningJobs} downloads={activeDownloads} onKill={killJob} onGoTo={handleGoToJob} onCancelDownload={cancelDownload} />
               <NotificationBell
@@ -918,6 +944,8 @@ export default function App() {
                 onOpenActivitySession={handleOpenActivitySession}
                 onOpenInVault={handleOpenInVault}
                 activity={botActivity}
+                tab={botsTab}
+                onTabChange={handleBotTabChange}
                 refreshKey={sessionsRevision}
                 onRefresh={handleSessionsRevisionBump}
               />

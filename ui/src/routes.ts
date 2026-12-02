@@ -41,6 +41,39 @@ export interface AppRoute {
   path?: string | null;
 }
 
+/** Tabs of a bot's workspace. Addressable, so "show me this bot's browser"
+ * is a link rather than cross-component prop plumbing — which is what lets
+ * the header's browser chip hand off to the one real live view. */
+export type BotTab = "thread" | "activity" | "browser";
+
+const BOT_TABS: ReadonlySet<string> = new Set(["thread", "activity", "browser"]);
+
+/**
+ * Split `#/bots/<id>[/<tab>]` into its parts.
+ *
+ * Needed because the bots route's payload is the whole remainder of the hash:
+ * without this, `#/bots/main/browser` would set the selected-bot state to the
+ * string "main/browser" and match no bot. A lone segment is always an id
+ * (`#/bots/browser` selects a bot called "browser", not a tab).
+ */
+export function parseBotsPath(path: string | null | undefined): {
+  id: string | null;
+  tab: BotTab;
+} {
+  const seg = (path ?? "").split("/").filter(Boolean);
+  const last = seg[seg.length - 1];
+  if (seg.length > 1 && last && BOT_TABS.has(last)) {
+    return { id: seg.slice(0, -1).join("/") || null, tab: last as BotTab };
+  }
+  return { id: seg.join("/") || null, tab: "thread" };
+}
+
+/** Inverse of `parseBotsPath`. "thread" is the default, so it stays implicit
+ * and `#/bots/<id>` keeps its existing shape. */
+export function botsPath(id: string, tab: BotTab = "thread"): string {
+  return tab === "thread" ? id : `${id}/${tab}`;
+}
+
 const MAIN_VIEWS: ReadonlySet<string> = new Set(["bots", "apps", "vault", "calendar", "kanban", "workflows"]);
 const ADVANCED_AREAS: ReadonlySet<string> = new Set(["graph", "heartbeat", "dream"]);
 

@@ -148,10 +148,15 @@ export async function loadBrowserCookies(
   return res.json();
 }
 
-/** Live-screenshot URL with a cache-buster (bump on every browser_event). */
-export function browserScreenshotUrl(key: string, ts: number): string {
-  return `${BASE}/browser/screenshot?key=${encodeURIComponent(key)}&t=${ts}`;
-}
+/* `browserScreenshotUrl` lived here: a cache-busted poll of
+ * /browser/screenshot, whose only consumer was BrowserIndicator's popup. The
+ * screencast below replaces it — live, versus a frame up to 10s stale.
+ *
+ * GET /browser/screenshot is therefore left with no caller in the web UI, the
+ * Chrome panel or the iOS app. The route itself is deliberately kept: it is a
+ * one-shot capture that needs no SSE, which is the right primitive for a
+ * script or an external client, and retiring a server route is not this
+ * change's business. */
 
 /** SSE live-view stream URL (screencast frames; watch-only). */
 export function browserStreamUrl(key: string): string {
