@@ -20,6 +20,7 @@ const WorkflowView = lazy(() => import("./components/WorkflowView"));
 import {
   cancelGraphragIndexFile,
   cancelHitlRequest,
+  getBots,
   getSession,
   getSessions,
   graphragIndexFile,
@@ -422,15 +423,25 @@ export default function App() {
 
   // ── Bot mentions & forwarding ─────────────────────────────────────────
   //
-  // Clicking an @handle link in an assistant reply opens that bot's chat
+  // Clicking an @handle link in an assistant reply opens that bot's thread
   // with the quoting message pre-filled; the forward button sends the
-  // quoted context straight into the bot's most recent chat (no view
-  // switch — the current conversation stays on screen).
+  // quoted context straight into the bot's thread (no view switch — the
+  // current conversation stays on screen).
 
+  /**
+   * A bot's one thread, or null when it has never been opened.
+   *
+   * Read fresh from `GET /bots` rather than from the cached bot directory:
+   * `session_id` is empty until the thread is adopted (on first open), so a
+   * tab-lifetime cache would keep reporting "no thread" for a bot that now
+   * has one. This used to list 200 sessions and pick the newest one with a
+   * matching `project_id` — a multi-chat heuristic that the single thread
+   * made both unnecessary and, for a bot with an archived sibling, wrong.
+   */
   const resolveBotChat = useCallback(async (botId: string): Promise<string | null> => {
     try {
-      const { sessions } = await getSessions(200, 0);
-      return sessions.find((s) => s.project_id === botId)?.id ?? null;
+      const bots = await getBots();
+      return bots.find((b) => b.id === botId)?.session_id || null;
     } catch {
       return null;
     }
@@ -469,9 +480,11 @@ export default function App() {
       const sid = await resolveBotChat(botId);
       if (sid) {
         await chatSession.sendToSession(sid, text);
-        toast.success(`Forwarded to @${handle}`, { detail: "The bot got the quoted context in its latest chat." });
+        toast.success(`Forwarded to @${handle}`, { detail: "The bot got the quoted context in its thread." });
       } else {
-        // No chat yet — open a fresh one pre-filled so the user just hits send.
+        // The bot's thread is adopted on first open, so a bot nobody has
+        // talked to yet has none. Open it pre-filled so the user just hits
+        // send — the first turn is what creates the thread.
         handleNewChat(botId);
         setChatStates((prev) => {
           const next = new Map(prev);
@@ -479,7 +492,7 @@ export default function App() {
           next.set(NEW_KEY, { ...(cur ?? emptyState()), input: text });
           return next;
         });
-        toast.info(`No open chat for @${handle} — started one, ready to send.`);
+        toast.info(`@${handle} has no thread yet — opened it, ready to send.`);
       }
     })();
   }, [resolveBotChat, chatSession, handleNewChat, setChatStates, toast]);
@@ -904,6 +917,7 @@ export default function App() {
                 onNewChatInBot={handleNewChat}
                 onOpenActivitySession={handleOpenActivitySession}
                 onOpenInVault={handleOpenInVault}
+                activity={botActivity}
                 refreshKey={sessionsRevision}
                 onRefresh={handleSessionsRevisionBump}
               />

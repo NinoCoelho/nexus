@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Sequence
 from datetime import datetime, timezone
+from typing import Any
 
 from ...agent.llm import ChatMessage
 from .models import _ts_to_int
@@ -17,41 +19,74 @@ from .models import _ts_to_int
 class QueryMixin:
     """Mixin providing FTS5 full-text search, timestamp lookup, and session import."""
 
-    def search(self, q: str, *, limit: int = 20) -> list[dict]:
+    def search(
+        self, q: str, *, limit: int = 20, session_ids: Sequence[str] | None = None
+    ) -> list[dict]:
         """Full-text search with BM25 ranking and snippet highlighting.
 
-        Returns ``[{"session_id": str, "title": str, "snippet": str}]``.
-        Falls back to an empty list on blank queries.
+        Returns ``[{"session_id", "title", "snippet", "seq"}]``, ranked by
+        relevance. Blank queries return ``[]``.
+
+        Two modes, because "which conversation mentions X" and "where in this
+        conversation did we say X" are different questions:
+
+        - **Unscoped** (``session_ids=None``) — one hit per session, the
+          conversation picker. This is the historical behaviour.
+        - **Scoped** — every matching message in the given sessions, because
+          one endless thread per bot makes the thread the unit of search. With
+          dedup, scoping to a single session could only ever return one
+          result, which is useless for finding a message you remember.
+
+        ``seq`` is the message's index in the session history — the same cursor
+        ``get_session(before_seq=…)`` pages with, so a caller can open the
+        thread at the hit.
         """
         if not q.strip():
             return []
+        scoped = session_ids is not None
+        ids = list(dict.fromkeys(session_ids or ()))
+        if scoped and not ids:
+            return []
+        where = "WHERE messages_fts MATCH ?"
+        params: list[object] = [q]
+        if scoped:
+            where += f" AND m.session_id IN ({','.join('?' * len(ids))})"
+            params.extend(ids)
+        params.append(limit)
         try:
             rows = self._loom._db.execute(  # type: ignore[attr-defined]
-                """
+                f"""
                 SELECT s.id, s.title,
                        snippet(messages_fts, 0, '**', '**', '…', 20) AS snippet,
+                       m.seq AS seq,
                        bm25(messages_fts) AS score
                 FROM messages_fts
                 JOIN messages m ON m.rowid = messages_fts.rowid
                 JOIN sessions s ON s.id = m.session_id
-                WHERE messages_fts MATCH ?
+                {where}
                 ORDER BY score
                 LIMIT ?
                 """,
-                (q, limit),
+                tuple(params),
             ).fetchall()
         except sqlite3.OperationalError:
             # FTS5 table missing or query malformed — fall back to empty.
             return []
+
+        def _hit(r: Any) -> dict:
+            return {
+                "session_id": r[0],
+                "title": r[1] or "New session",
+                "snippet": r[2] or "",
+                "seq": r[3],
+            }
+
+        if scoped:
+            return [_hit(r) for r in rows]
         seen: dict[str, dict] = {}
         for r in rows:
-            sid = r[0]
-            if sid not in seen:
-                seen[sid] = {
-                    "session_id": sid,
-                    "title": r[1] or "New session",
-                    "snippet": r[2] or "",
-                }
+            if r[0] not in seen:
+                seen[r[0]] = _hit(r)
         return list(seen.values())
 
     def get_session_timestamps(self, session_id: str) -> tuple[int, int]:

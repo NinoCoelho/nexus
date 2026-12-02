@@ -1,7 +1,14 @@
 /*
  * BotsPane workspace styles. Card grid / header / empty state come from
- * views.css; the workspace column (header, chips, tabs, chat/activity
- * rows, archived list) lives here.
+ * views.css; the workspace column (header, chips, tabs, thread card,
+ * activity rows, archived list) lives here.
+ *
+ * `bots-strip` / `bots-strip-label` / `bots-ghost-btn` / `bots-primary-btn` /
+ * `bots-hint` are the generic pieces — BotBrowserPanel renders inside this
+ * workspace and shares them. They used to be named for the multi-chat UI
+ * (`bots-chats-toolbar`, `bots-cleanup-btn`, `bots-new-chat-btn`,
+ * `bots-archived-empty`), which left the browser panel styled by classes
+ * named after a feature that no longer exists.
  */
 
 .bots-workspace {
@@ -76,7 +83,7 @@
   border-color: var(--border);
 }
 
-.bots-new-chat-btn {
+.bots-primary-btn {
   padding: 5px 11px;
   font-size: 12px;
   font-family: inherit;
@@ -89,12 +96,12 @@
   flex-shrink: 0;
 }
 
-.bots-new-chat-btn:hover {
+.bots-primary-btn:hover {
   border-color: var(--accent);
   background: var(--accent-bg);
 }
 
-.bots-new-chat-btn:disabled {
+.bots-primary-btn:disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -157,8 +164,7 @@ button.bots-meta-chip:hover {
   color: var(--fg-dim);
 }
 
-.bots-persona-note,
-.bots-readonly-note {
+.bots-persona-note {
   padding: 8px 16px 0;
   font-size: 11.5px;
   color: var(--fg-faint);
@@ -215,7 +221,8 @@ button.bots-meta-chip:hover {
   outline: none;
 }
 
-.bots-chats-toolbar {
+/* Label-plus-actions strip above a list or panel. */
+.bots-strip {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -223,14 +230,14 @@ button.bots-meta-chip:hover {
   margin: 12px 16px 4px;
 }
 
-.bots-chats-toolbar-label {
+.bots-strip-label {
   font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--fg-faint);
 }
 
-.bots-cleanup-btn {
+.bots-ghost-btn {
   padding: 4px 10px;
   font-size: 11.5px;
   font-family: inherit;
@@ -242,12 +249,12 @@ button.bots-meta-chip:hover {
   transition: color 120ms ease, border-color 120ms ease;
 }
 
-.bots-cleanup-btn:hover {
+.bots-ghost-btn:hover {
   color: var(--fg);
   border-color: var(--border);
 }
 
-.bots-cleanup-btn:disabled {
+.bots-ghost-btn:disabled {
   opacity: 0.5;
   cursor: default;
 }
@@ -284,10 +291,6 @@ button.bots-meta-chip:hover {
 }
 
 .bots-session-row:hover {
-  background: var(--bg-hover);
-}
-
-.bots-session-row--active {
   background: var(--bg-hover);
 }
 
@@ -455,20 +458,56 @@ button.bots-meta-chip:hover {
   background: var(--bg-hover);
 }
 
-.bots-archived-empty {
+.bots-hint {
   padding: 4px 10px 10px;
   font-size: 11.5px;
   color: var(--fg-faint);
 }
 
-.bots-open-chat-cta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 14px 16px 0;
+.bots-archived-note {
+  padding: 0 10px 8px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--fg-faint);
 }
 
-.bots-open-chat-btn {
+/* ── The thread ──────────────────────────────────────────────────────────
+   One bot, one conversation. This card replaced the chat list, so it is the
+   workspace's primary call to action and is styled as such. */
+.bots-thread-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 14px 16px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+}
+
+.bots-thread-main {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.bots-thread-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.bots-thread-meta {
+  font-size: 11.5px;
+  color: var(--fg-faint);
+}
+
+.bots-open-thread-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -481,28 +520,72 @@ button.bots-meta-chip:hover {
   color: var(--accent, var(--fg));
   font-weight: 500;
   cursor: pointer;
+  flex-shrink: 0;
   transition: border-color 120ms ease, background 120ms ease;
 }
 
-.bots-open-chat-btn:hover {
+.bots-open-thread-btn:hover {
   border-color: var(--accent);
 }
 
-.bots-open-chat-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
+/* Already the open chat — still clickable (it navigates), just not shouting. */
+.bots-open-thread-btn--current {
+  border-color: var(--border-soft);
+  background: transparent;
+  color: var(--fg-dim);
+  font-weight: 400;
 }
 
-/* Team tag on chat rows */
-.bots-team-tag {
-  display: inline-block;
-  margin-left: 6px;
-  padding: 0 5px;
+/* ── Live activity chip ──────────────────────────────────────────────────
+   The workspace echo of the sidebar's pulsing dots (Sidebar.css). Colour is
+   token-driven so it tracks the theme and both brightness endpoints. */
+.bots-activity-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
   border-radius: 999px;
-  font-size: 10px;
-  vertical-align: 1px;
-  background: var(--accent, #7c6cf0);
-  color: var(--fg-on-accent, #fff);
+  border: 1px solid currentColor;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.bots-activity-chip--browsing {
+  color: var(--ok);
+}
+
+.bots-activity-chip--working {
+  color: var(--warn);
+}
+
+.bots-activity-chip-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: bots-chip-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes bots-chip-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.72); }
+}
+
+/* A busy bot's card gets a quiet accent edge instead of a second animation —
+   a grid of pulsing cards would be noise, not information. */
+.view-card--busy {
+  border-color: var(--accent-lo, var(--accent));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bots-activity-chip-dot {
+    animation: none;
+  }
 }
 
 /* Danger zone — delete bot */

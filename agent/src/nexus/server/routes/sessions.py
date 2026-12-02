@@ -165,17 +165,31 @@ async def list_sessions(
 async def search_sessions(
     q: str = "",
     limit: int = 20,
+    sessions: str = "",
     store: SessionStore = Depends(get_sessions),
 ) -> list[dict]:
     """Full-text search over session message content.
 
-    Returns ``[]`` for a blank ``q``. Results are ordered by BM25
-    relevance and include ``session_id``, ``title``, and a ``snippet``
-    with matching terms wrapped in ``**``.
+    Returns ``[]`` for a blank ``q``. Results are ordered by BM25 relevance
+    and include ``session_id``, ``title``, ``snippet`` (matching terms wrapped
+    in ``**``) and ``seq`` (the message's index, usable as a
+    ``before_seq`` cursor).
+
+    ``sessions`` is an optional comma-separated id list. Without it you get one
+    hit per session — "which conversation mentions this". With it you get every
+    matching message in those sessions — "where in this thread did we say
+    this", which is the only useful shape once a bot has a single endless
+    thread.
     """
     if not q.strip():
         return []
-    return await asyncio.to_thread(store.search, q.strip(), limit=max(1, min(limit, 100)))
+    ids = [s for s in (p.strip() for p in sessions.split(",")) if s]
+    return await asyncio.to_thread(
+        store.search,
+        q.strip(),
+        limit=max(1, min(limit, 100)),
+        session_ids=ids or None,
+    )
 
 
 @router.get("/sessions/{session_id}")

@@ -236,3 +236,148 @@ def test_get_or_create_without_a_bot_still_creates_siblings(env):
     b = store.get_or_create(None)
 
     assert a.id != b.id
+
+
+# ── ProjectSummary carries the thread id ────────────────────────────────────
+#
+# `GET /bots` serves these summaries. Before the thread id rode along, every
+# client had to list sessions and guess "the most recently updated one with a
+# matching project_id" — which is exactly the multi-chat assumption the single
+# thread removed.
+
+
+def test_list_summary_carries_the_thread_id_and_vault_path(env):
+    store, projects, _ = env
+    bot = _bot(projects, "Scribe")
+    thread = store.main_session_for_bot(bot.id)
+
+    summary = next(s for s in projects.list(limit=50) if s.id == bot.id)
+
+    assert summary.main_session_id == thread.id
+    assert summary.vault_path == projects.get(bot.id).vault_path
+
+
+def test_list_summary_thread_id_is_empty_before_adoption(env):
+    """A brand-new bot has no thread yet — clients must read that as "start
+    one", not as a missing field."""
+    _store, projects, _ = env
+    bot = _bot(projects, "Fresh")
+
+    summary = next(s for s in projects.list(limit=50) if s.id == bot.id)
+
+    assert summary.main_session_id == ""
+
+
+def test_list_survives_a_database_without_the_migration_column(env):
+    """``main_session_id`` is added by the boot migration, so naming it in a
+    SELECT raises at *execute* time on an unmigrated database — a failure the
+    guarded row-reads elsewhere in the store cannot catch. The fallback query
+    is what keeps the whole bot list from 500ing.
+
+    The column is really dropped rather than mocked, so this exercises the
+    same sqlite error path a pre-migration database would take.
+    """
+    import sqlite3
+
+    _store, projects, db_path = env
+    bot = _bot(projects, "Scribe")
+
+    conn = sqlite3.connect(str(db_path))
+    try:
+        conn.execute("ALTER TABLE projects DROP COLUMN main_session_id")
+        conn.commit()
+    finally:
+        conn.close()
+
+    summaries = projects.list(limit=50)
+
+    assert [s.id for s in summaries if s.id == bot.id] == [bot.id]
+    assert next(s for s in summaries if s.id == bot.id).main_session_id == ""
+
+
+# ── switching back to an archived thread ────────────────────────────────────
+#
+# Un-archiving alone is not a restore here: `main_session_id` would still name
+# the current thread, so the restored one comes back invisible. The route does
+# the swap.
+
+
+@pytest.fixture()
+def thread_route(env, monkeypatch):
+    """`PATCH /bots/{id}/thread` bound to the throwaway database."""
+    from nexus.server.routes import bots as bots_routes
+
+    _store, _projects, db_path = env
+    monkeypatch.setattr(bots_routes, "_DB_PATH", db_path, raising=False)
+    return bots_routes.set_bot_thread
+
+
+async def test_switch_swaps_the_thread_and_archives_the_old_one(env, thread_route):
+    store, projects, _ = env
+    bot = _bot(projects, "Scribe")
+    current = store.main_session_for_bot(bot.id)
+    _say(store, current.id, "now")
+    older = store.create(project_id=bot.id)
+    _say(store, older.id, "then")
+    store.mark_archived(older.id, True)
+
+    result = await thread_route(bot.id, {"session_id": older.id}, store)
+
+    assert result["session_id"] == older.id
+    assert result["archived"] == current.id
+    assert projects.get(bot.id).main_session_id == older.id
+    # The outgoing thread is archived, never deleted — the switch is reversible.
+    assert {s.id for s in store.list(limit=50, archived=True)} == {current.id}
+    assert older.id in {s.id for s in store.list(limit=50)}
+
+
+async def test_switch_is_reversible(env, thread_route):
+    store, projects, _ = env
+    bot = _bot(projects, "Scribe")
+    first = store.main_session_for_bot(bot.id)
+    _say(store, first.id, "one")
+    second = store.create(project_id=bot.id)
+    _say(store, second.id, "two")
+
+    await thread_route(bot.id, {"session_id": second.id}, store)
+    await thread_route(bot.id, {"session_id": first.id}, store)
+
+    assert projects.get(bot.id).main_session_id == first.id
+    assert {s.id for s in store.list(limit=50, archived=True)} == {second.id}
+
+
+async def test_switch_refuses_a_session_from_another_bot(env, thread_route):
+    """Otherwise a bot could adopt another's conversation — and with it that
+    bot's history, persona-shaped as its own."""
+    from fastapi import HTTPException
+
+    store, projects, _ = env
+    mine = _bot(projects, "Scribe")
+    theirs = _bot(projects, "Archivist")
+    store.main_session_for_bot(mine.id)
+    other = store.main_session_for_bot(theirs.id)
+
+    with pytest.raises(HTTPException) as exc:
+        await thread_route(mine.id, {"session_id": other.id}, store)
+
+    assert exc.value.status_code == 422
+    assert projects.get(theirs.id).main_session_id == other.id
+
+
+async def test_switch_rejects_the_coordinator_and_bad_input(env, thread_route):
+    from fastapi import HTTPException
+
+    store, projects, _ = env
+    bot = _bot(projects, "Scribe")
+    thread = store.main_session_for_bot(bot.id)
+
+    for bot_id, body, code in (
+        ("main", {"session_id": thread.id}, 422),
+        (bot.id, {}, 422),
+        (bot.id, {"session_id": "   "}, 422),
+        ("no-such-bot", {"session_id": thread.id}, 404),
+        (bot.id, {"session_id": "no-such-session"}, 404),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await thread_route(bot_id, body, store)
+        assert exc.value.status_code == code, (bot_id, body)

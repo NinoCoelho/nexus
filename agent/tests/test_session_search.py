@@ -148,3 +148,68 @@ def test_fts_rebuild_on_existing_data(tmp_path: Path) -> None:
     results = store.search("loom")
     assert len(results) == 1
     assert results[0]["session_id"] == "abc123"
+
+
+# ── scoped search: inside the thread ────────────────────────────────────────
+#
+# One endless thread per bot makes the *thread* the unit of search. Unscoped
+# search dedupes to one hit per session, so scoping to a single session could
+# only ever return one result — which is exactly what the bot workspace's
+# "search inside this bot's history" box needs not to do.
+
+
+def test_scoped_search_returns_every_matching_message(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    sid = _seed(store, "rust borrow checker", "rust lifetimes", "rust traits")
+
+    scoped = store.search("rust", session_ids=[sid])
+
+    assert len(scoped) == 3
+    assert all(r["session_id"] == sid for r in scoped)
+    # Unscoped still collapses to the one conversation.
+    assert len(store.search("rust")) == 1
+
+
+def test_scoped_search_excludes_other_sessions(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    mine = _seed(store, "python decorators", "python generators")
+    theirs = _seed(store, "python typing")
+
+    scoped = store.search("python", session_ids=[mine])
+
+    assert {r["session_id"] for r in scoped} == {mine}
+    assert theirs not in {r["session_id"] for r in scoped}
+
+
+def test_scoped_search_accepts_several_sessions(tmp_path: Path) -> None:
+    """The workspace searches the live thread plus its archived leftovers."""
+    store = _store(tmp_path)
+    live = _seed(store, "kafka partitions")
+    old = _seed(store, "kafka consumers")
+    _seed(store, "kafka brokers")
+
+    scoped = store.search("kafka", session_ids=[live, old])
+
+    assert {r["session_id"] for r in scoped} == {live, old}
+
+
+def test_scoped_search_with_no_ids_returns_empty(tmp_path: Path) -> None:
+    """An empty scope means "nothing to search", never "search everything" —
+    the UI passes the ids it knows about, and a bot with no thread yet must
+    not silently see every other conversation."""
+    store = _store(tmp_path)
+    _seed(store, "elasticsearch mappings")
+
+    assert store.search("elasticsearch", session_ids=[]) == []
+
+
+def test_results_carry_the_message_seq(tmp_path: Path) -> None:
+    """``seq`` is the cursor ``get_session(before_seq=…)`` pages with, so a
+    hit can open the thread where it was found."""
+    store = _store(tmp_path)
+    sid = _seed(store, "first about redis", "second about redis")
+
+    scoped = store.search("redis", session_ids=[sid])
+
+    assert sorted(r["seq"] for r in scoped) == [0, 1]
+    assert store.search("redis")[0]["seq"] in (0, 1)

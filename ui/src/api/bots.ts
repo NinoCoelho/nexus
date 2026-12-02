@@ -11,9 +11,14 @@ export interface Bot {
   handle: string;
   color: string;
   icon: string;
-  /** Master session id — only set on the coordinator ("main") entry. */
+  /**
+   * The bot's one endless thread (the coordinator's master session for
+   * "main"). Empty until it has been adopted — a bot nobody has opened yet
+   * has no thread, and the first turn creates it. Never cache this across a
+   * tab's lifetime: it goes from "" to an id the moment the chat is opened.
+   */
   session_id: string;
-  /** Active (unarchived) chat count. */
+  /** Active (unarchived, visible) session count — 1 for a settled bot. */
   session_count: number;
   vault_path: string;
   created_at: number;
@@ -34,12 +39,6 @@ export interface BotActivity {
   created_at: number;
   updated_at: number;
   message_count: number;
-}
-
-export interface BotCleanupResult {
-  kept: string[];
-  archived: string[];
-  dry_run: boolean;
 }
 
 export interface CleanupAllResult {
@@ -133,21 +132,10 @@ export async function getBotActivity(botId: string, limit = 100): Promise<BotAct
   return res.json();
 }
 
-export async function botCleanup(
-  botId: string,
-  options?: { keep?: number; dry_run?: boolean },
-): Promise<BotCleanupResult> {
-  const res = await fetch(`${BASE}/bots/${encodeURIComponent(botId)}/cleanup`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ keep: options?.keep ?? 1, dry_run: options?.dry_run ?? false }),
-  });
-  if (!res.ok) {
-    const body = await res.json().catch(() => ({}));
-    throw new Error((body as { detail?: string }).detail ?? `Bot cleanup error: ${res.status}`);
-  }
-  return res.json();
-}
+// `POST /bots/{id}/cleanup` (per-bot "archive all but the latest N") has no
+// client here on purpose: with one thread per bot there is nothing to thin
+// out. The route stays for the coordinator's tools and for bulk maintenance,
+// which Settings drives through `cleanupAllBots` below.
 
 export async function cleanupAllBots(
   options?: { keep?: number; include_unprojected?: boolean; dry_run?: boolean },
@@ -164,6 +152,28 @@ export async function cleanupAllBots(
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error((body as { detail?: string }).detail ?? `Cleanup error: ${res.status}`);
+  }
+  return res.json();
+}
+
+/**
+ * Make `sessionId` the bot's thread, archiving whichever thread it replaces.
+ *
+ * This is what "restore" means with one thread per bot: un-archiving a session
+ * alone leaves nothing pointing at it, so it would come back invisible.
+ */
+export async function setBotThread(
+  botId: string,
+  sessionId: string,
+): Promise<{ session_id: string; archived: string }> {
+  const res = await fetch(`${BASE}/bots/${encodeURIComponent(botId)}/thread`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session_id: sessionId }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error((body as { detail?: string }).detail ?? `Thread switch error: ${res.status}`);
   }
   return res.json();
 }

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
+import sqlite3
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -54,6 +55,12 @@ class ProjectSummary:
     persona: str = ""
     handle: str = ""
     model: str = ""
+    vault_path: str = ""
+    # The bot's one endless thread (see Project.main_session_id). Carried on
+    # the summary so ``GET /bots`` can tell a client *which* session is the
+    # bot's thread; without it every caller had to list sessions and guess
+    # "the most recently updated one with this project_id".
+    main_session_id: str = ""
 
 
 def _slugify(name: str) -> str:
@@ -173,22 +180,32 @@ class ProjectStore:
             return None
         return self._row_to_project(row)
 
+    # ``main_session_id`` is added by the boot migration, so naming it in a
+    # SELECT fails at execute time (not at row-read time) on a database that
+    # hasn't migrated yet — the guarded-read pattern in ``_row_to_project``
+    # cannot rescue that. Hence two query shapes and one fallback.
+    _LIST_SQL = """
+        SELECT p.id, p.name, p.description, p.color, p.icon, p.persona, p.handle,
+               p.vault_path, {main_session}, p.created_at, p.updated_at,
+               (SELECT COUNT(*) FROM sessions s
+                WHERE s.project_id = p.id AND COALESCE(s.hidden, 0) = 0
+                  AND COALESCE(s.archived, 0) = 0) AS session_count
+        FROM projects p
+        ORDER BY p.updated_at DESC
+        LIMIT ?
+    """
+
     def list(self, limit: int = 50) -> list[ProjectSummary]:
         conn = self._connect()
         try:
-            rows = conn.execute(
-                """
-                SELECT p.id, p.name, p.description, p.color, p.icon, p.persona, p.handle,
-                       p.created_at, p.updated_at,
-                       (SELECT COUNT(*) FROM sessions s
-                        WHERE s.project_id = p.id AND COALESCE(s.hidden, 0) = 0
-                          AND COALESCE(s.archived, 0) = 0) AS session_count
-                FROM projects p
-                ORDER BY p.updated_at DESC
-                LIMIT ?
-                """,
-                (limit,),
-            ).fetchall()
+            try:
+                rows = conn.execute(
+                    self._LIST_SQL.format(main_session="p.main_session_id"), (limit,)
+                ).fetchall()
+            except sqlite3.OperationalError:
+                rows = conn.execute(
+                    self._LIST_SQL.format(main_session="'' AS main_session_id"), (limit,)
+                ).fetchall()
         finally:
             conn.close()
         return [
@@ -203,6 +220,8 @@ class ProjectStore:
                 updated_at=_ts_to_int(r["updated_at"]),
                 persona=r["persona"] or "",
                 handle=r["handle"] or "",
+                vault_path=r["vault_path"] or "",
+                main_session_id=r["main_session_id"] or "",
             )
             for r in rows
         ]

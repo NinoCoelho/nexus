@@ -343,8 +343,8 @@ export default function BotBrowserPanel({ contextKey }: Props) {
 
   return (
     <div className="bot-browser">
-      <div className="bots-chats-toolbar">
-        <span className="bots-chats-toolbar-label">
+      <div className="bots-strip">
+        <span className="bots-strip-label">
           Browser ·{" "}
           {running ? (frame ? "live" : status?.connected ? "starting…" : "running") : "stopped"}
         </span>
@@ -358,11 +358,11 @@ export default function BotBrowserPanel({ contextKey }: Props) {
             Share a login…
           </button>
           {running ? (
-            <button className="bots-cleanup-btn" disabled={busy} onClick={() => void stop()}>
+            <button className="bots-ghost-btn" disabled={busy} onClick={() => void stop()}>
               Stop browser
             </button>
           ) : (
-            <button className="bots-new-chat-btn" disabled={busy} onClick={() => void start()}>
+            <button className="bots-primary-btn" disabled={busy} onClick={() => void start()}>
               Start browser
             </button>
           )}
@@ -441,7 +441,7 @@ export default function BotBrowserPanel({ contextKey }: Props) {
           onSubmit={shareCookies}
         >
           {domains.length === 0 ? (
-            <div className="bots-archived-empty">
+            <div className="bots-hint">
               No exported logins yet. Export them from the Nexus Chrome extension — open the
               side panel on a site you're signed in to and use “Share a login”.
             </div>

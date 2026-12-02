@@ -200,14 +200,25 @@ export default function BotsListPanel({
     return [main, ...projectBots];
   }, [bots, coordinatorName, sessionsByBot]);
 
-  const handleClick = (bot: Bot, ownSessions: SessionSummary[]) => {
-    // The bot's own chat always wins the primary click — a team session
-    // living under this bot's project must never hijack it.
-    if (ownSessions.length > 0) {
-      onSessionSelect(ownSessions[0].id, bot.kind === "coordinator" ? null : bot.id);
-    } else {
-      onNewChat(bot.kind === "coordinator" ? null : bot.id);
-    }
+  /**
+   * The bot's one thread, or null when it has never been opened.
+   *
+   * `bot.session_id` (`projects.main_session_id`) is authoritative. The
+   * session-list derivation below is only a fallback for the coordinator,
+   * whose master session is a config value and whose unprojected chats are
+   * still plural; team sessions share a lead bot's `project_id` but are their
+   * own conversation, so they can never stand in for the thread.
+   */
+  const threadIdOf = (bot: Bot, ownSessions: SessionSummary[]): string | null => {
+    if (bot.session_id) return bot.session_id;
+    if (bot.kind !== "coordinator") return null;
+    return ownSessions.length > 0 ? ownSessions[0].id : null;
+  };
+
+  const handleClick = (bot: Bot, threadId: string | null) => {
+    const projectId = bot.kind === "coordinator" ? null : bot.id;
+    if (threadId) onSessionSelect(threadId, projectId);
+    else onNewChat(projectId);
   };
 
   return (
@@ -222,7 +233,7 @@ export default function BotsListPanel({
           // The bot's own thread — team sessions share the project_id but are
           // their own conversation and live in the Times section below.
           const ownSessions = botSessions.filter((s) => !s.team);
-          const threadId = ownSessions.length > 0 ? ownSessions[0].id : null;
+          const threadId = threadIdOf(bot, ownSessions);
           const isActive = selectedBotId === bot.id || (!!threadId && threadId === activeSessionId);
           const busy = activity?.get(bot.id);
           const baseTitle =
@@ -232,7 +243,7 @@ export default function BotsListPanel({
               <div className="sidebar-bot-item-row">
                 <button
                   className={`sidebar-bot-header${isActive ? " sidebar-bot-header--active" : ""}${busy ? " sidebar-bot-header--busy" : ""}`}
-                  onClick={() => handleClick(bot, ownSessions)}
+                  onClick={() => handleClick(bot, threadId)}
                   onContextMenu={(e) => {
                     if (bot.kind !== "bot") return;
                     e.preventDefault();

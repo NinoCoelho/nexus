@@ -99,6 +99,8 @@ export interface SessionSearchResult {
   session_id: string;
   title: string;
   snippet: string;
+  /** The matching message's index — a `beforeSeq` cursor for getSession. */
+  seq: number;
 }
 
 export interface SessionToVaultResult {
@@ -151,13 +153,27 @@ export async function getSessions(
   return { sessions, total };
 }
 
+/**
+ * Full-text search over message content.
+ *
+ * Without `opts.sessionIds` you get one hit per session — "which conversation
+ * mentions this". With it you get every matching message in those sessions —
+ * "where in this thread did we say this". Filtering unscoped results
+ * client-side is not equivalent: the server dedupes per session first, so a
+ * single-session filter would yield at most one hit, and anything past `limit`
+ * would be invisible.
+ */
 export async function searchSessions(
   q: string,
   limit = 20,
+  opts?: { sessionIds?: string[] },
 ): Promise<SessionSearchResult[]> {
   if (!q.trim()) return [];
+  const ids = opts?.sessionIds;
+  if (ids && ids.length === 0) return [];
+  const scope = ids ? `&sessions=${encodeURIComponent(ids.join(","))}` : "";
   const res = await fetch(
-    `${BASE}/sessions/search?q=${encodeURIComponent(q)}&limit=${limit}`,
+    `${BASE}/sessions/search?q=${encodeURIComponent(q)}&limit=${limit}${scope}`,
   );
   if (!res.ok) throw new Error(`Search error: ${res.status}`);
   return res.json();

@@ -48,6 +48,12 @@ async def list_bots(request: Request) -> list[dict]:
     master ``session_id``) from project-backed bots. ``handle`` is the
     @mention handle; ``session_count`` counts active (visible, unarchived)
     chats only.
+
+    ``session_id`` is the bot's one endless thread — empty until it has been
+    adopted, in which case opening a chat creates it (the store's
+    ``main_session_for_bot`` is self-healing). It is on this payload so the UI
+    can address a bot's thread directly instead of listing every session and
+    picking the most recently updated one with a matching ``project_id``.
     """
     bots: list[dict] = []
 
@@ -89,9 +95,9 @@ async def list_bots(request: Request) -> list[dict]:
                 "handle": s.handle,
                 "color": s.color,
                 "icon": s.icon,
-                "session_id": "",
+                "session_id": s.main_session_id,
                 "session_count": s.session_count,
-                "vault_path": "",
+                "vault_path": s.vault_path,
                 "created_at": s.created_at,
                 "updated_at": s.updated_at,
             }
@@ -389,6 +395,52 @@ async def bot_activity(
     if project is None:
         raise HTTPException(status_code=404, detail="Bot not found")
     return await asyncio.to_thread(store.list_activity, bot_id, limit=max(1, min(limit, 500)))
+
+
+@router.patch("/bots/{bot_id}/thread")
+async def set_bot_thread(
+    bot_id: str,
+    body: dict,
+    store: SessionStore = Depends(get_sessions),
+) -> dict:
+    """Make ``body["session_id"]`` the bot's thread. Body: ``{"session_id"}``.
+
+    This is what "restore an archived thread" means once a bot has exactly one
+    conversation: un-archiving a session is not enough, because nothing would
+    point at it — ``main_session_id`` still names the current thread, so the
+    restored one would exist and be invisible. So the swap is atomic from the
+    caller's view: archive the outgoing thread, un-archive the incoming one,
+    repoint the bot.
+
+    The outgoing thread is archived rather than deleted — switching threads
+    must never be a destructive act, and the user can switch back.
+    """
+    session_id = str(body.get("session_id") or "").strip()
+    if not session_id:
+        raise HTTPException(status_code=422, detail="session_id is required")
+    if bot_id == MAIN_BOT_ID:
+        raise HTTPException(
+            status_code=422,
+            detail="the coordinator's thread is its configured master session",
+        )
+
+    pstore = _project_store()
+    project = await asyncio.to_thread(pstore.get, bot_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Bot not found")
+
+    target = await asyncio.to_thread(store.get, session_id)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    if (target.project_id or "") != bot_id:
+        raise HTTPException(status_code=422, detail="that session belongs to another bot")
+
+    previous = project.main_session_id or ""
+    if previous and previous != session_id:
+        await asyncio.to_thread(store.mark_archived, previous, True)
+    await asyncio.to_thread(store.mark_archived, session_id, False)
+    await asyncio.to_thread(pstore.set_main_session, bot_id, session_id)
+    return {"session_id": session_id, "archived": previous if previous != session_id else ""}
 
 
 @router.post("/bots/{bot_id}/cleanup")
