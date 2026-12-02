@@ -249,6 +249,37 @@ async def precheck_context_window(
         # The only remaining failure is an incoming message that cannot fit on
         # its own — shortening it is something the user can actually do.
         if incoming_tokens > budget:
+            if budget <= 0:
+                # The fixed per-call cost (system prompt + tool schemas +
+                # reply headroom) fills the window on its own: no message of
+                # any size can fit, so "shorten it" would be a lie. This is
+                # the small-model signature — surface it as a model problem,
+                # not a message problem.
+                from ...agent.loop.overflow import (
+                    OUTPUT_HEADROOM_TOKENS,
+                    tools_and_system_overhead,
+                )
+
+                overhead = tools_and_system_overhead()
+                log.error(
+                    "precheck: fixed cost (~%d overhead + %d headroom) fills the "
+                    "%d-token window — no turn can fit (session=%s)",
+                    overhead, OUTPUT_HEADROOM_TOKENS, ctx_window, session_id,
+                )
+                return pre_turn_history, {
+                    "detail": (
+                        f"This model can't host this conversation: system prompt "
+                        f"and tools (~{overhead:,} tokens) plus reply headroom "
+                        f"fill its {ctx_window:,}-token window before any message "
+                        f"fits. Switch to a model with a larger context window."
+                    ),
+                    "reason": "model_too_small_for_prompt",
+                    "retryable": False,
+                    "status_code": None,
+                    "actions": ["switch_model"],
+                    "estimated_input_tokens": incoming_tokens,
+                    "context_window": ctx_window,
+                }
             return pre_turn_history, {
                 "detail": (
                     f"This message is too large for the model's context window on its "

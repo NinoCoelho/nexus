@@ -171,3 +171,63 @@ def test_whitespace_is_collapsed() -> None:
 def test_empty_description() -> None:
     assert _skill_blurb("") == ""
     assert _skill_blurb(None) == ""
+
+
+# ── advertised-set filter in the measurement ───────────────────────────────
+
+
+class _AdSpec:
+    def __init__(self, name: str):
+        self.name = name
+        self.description = f"Test tool {name}. Does {name.replace('_', ' ')} things."
+        self.parameters = {"type": "object", "properties": {}}
+
+
+class _AdRegistry:
+    """Just the ``specs()`` surface ``_measure_call_overhead`` reads."""
+
+    def __init__(self, names):
+        self._specs = [_AdSpec(n) for n in names]
+
+    def specs(self):
+        return list(self._specs)
+
+
+def _measure_with(monkeypatch, registry, advertised: set[str]) -> int:
+    import nexus.agent.loop._builder as builder_mod
+    from nexus.agent.loop._builder import _measure_call_overhead
+
+    overflow.invalidate_measured_overhead()
+    monkeypatch.setattr(builder_mod, "build_system_prompt", lambda *a, **k: "p" * 400)
+    monkeypatch.setattr(
+        "nexus.agent.tool_discovery.advertised_spec_names", lambda: advertised
+    )
+    _measure_call_overhead(registry, None, None)
+    return overflow.tools_and_system_overhead()
+
+
+def test_measurement_uses_the_advertised_set_not_the_full_registry(monkeypatch) -> None:
+    """The specs() patch inside build_tool_registry can silently not install
+    (transient config-read failure) — then specs() is the full ~52-tool block
+    (~24K) and, on a 32K-window model, the measured overhead zeroed the whole
+    usable budget and refused every turn for the process lifetime. The
+    measurement must budget against the advertised set regardless."""
+    names = [f"tool_{i}" for i in range(52)]
+    advertised = set(names[:16])
+
+    measured = _measure_with(monkeypatch, _AdRegistry(names), advertised)
+    full = _measure_with(monkeypatch, _AdRegistry(names), set(names))
+
+    assert measured < full
+    # And it is exactly the advertised slice's cost, not a partial blend.
+    assert measured == _measure_with(
+        monkeypatch, _AdRegistry(names[:16]), set(names[:16])
+    )
+
+
+def test_measurement_keeps_everything_when_discovery_is_off(monkeypatch) -> None:
+    """Empty advertised set = progressive disclosure disabled: the provider
+    really does see every schema, so filtering would under-count."""
+    names = [f"tool_{i}" for i in range(52)]
+    measured = _measure_with(monkeypatch, _AdRegistry(names), set())
+    assert measured == _measure_with(monkeypatch, _AdRegistry(names), set(names))

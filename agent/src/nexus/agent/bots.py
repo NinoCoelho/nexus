@@ -15,6 +15,34 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from ..server.project_store import Project
 
+
+def resolve_model_with_bot_pin(
+    explicit: str,
+    bot_model: str,
+    *,
+    default_model: str = "",
+    last_used_model: str = "",
+) -> str:
+    """Effective per-turn model: explicit pick > bot pin — but a PASSIVE
+    composer seed is not an explicit pick.
+
+    The web composer always sends a model: its picker is pre-filled with the
+    default / last-used id, so every request carries one even when the user
+    never touched it. A bot pinned via ``projects.model`` must beat that
+    passive seed — otherwise the pin is dead whenever the picker's seed
+    happens to be the small-window default (the CFO chat was gated out of
+    its 200K model by exactly this). Only an explicit pick of a *different*
+    model wins over the pin.
+    """
+    explicit = (explicit or "").strip()
+    bot_model = (bot_model or "").strip()
+    if not bot_model:
+        return explicit
+    passive = {(default_model or "").strip(), (last_used_model or "").strip()}
+    if not explicit or explicit in passive:
+        return bot_model
+    return explicit
+
 # Handles are short slugs; the leading @ is the mention sigil.
 MENTION_RE = re.compile(r"(?:^|[\s(>])@([a-z0-9][a-z0-9-]{0,31})", re.IGNORECASE)
 

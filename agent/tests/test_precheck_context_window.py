@@ -146,3 +146,21 @@ async def test_internal_failure_degrades_to_no_error(monkeypatch) -> None:
 
     assert err is None
     assert out == history
+
+
+async def test_zero_budget_refuses_as_model_too_small(monkeypatch) -> None:
+    """The CFO-session signature: the fixed per-call cost (system prompt +
+    tool schemas + reply headroom) filled a small model's whole window, so
+    the budget was 0 and *every* turn — even a 12-token message — was
+    refused as "message_too_large". That's a model problem, not a message
+    problem; the payload must say so and point at a model switch."""
+    _use_window(monkeypatch, 100)  # 100 << headroom + overhead → usable 0
+    history = [ChatMessage(role=Role.USER, content="hello")]
+
+    out, err = await turn_launcher.precheck_context_window(history, "hi", "small-model")
+
+    assert err is not None
+    assert err["reason"] == "model_too_small_for_prompt"
+    assert err["actions"] == ["switch_model"]
+    assert err["retryable"] is False
+    assert out == history  # untouched — nothing can shrink a zero budget

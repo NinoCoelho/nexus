@@ -11,6 +11,7 @@ from nexus.agent.bots import (
     parse_mentions,
     resolve_mention_project,
     resolve_mention_target,
+    resolve_model_with_bot_pin,
 )
 from nexus.server.project_store import ProjectStore
 from nexus.server.session_store import SessionStore
@@ -395,3 +396,40 @@ async def test_teams_tool_creates_and_lists(tmp_path: Path, monkeypatch) -> None
     # Non-master refused.
     res = json.loads(await ct.handle_teams({"action": "list"}, "other"))
     assert res["ok"] is False
+
+
+# ── resolve_model_with_bot_pin ─────────────────────────────────────────────
+
+
+_PIN = "zai-coding-plan/glm-5.3"
+_SEED = "openai-compat-generic/Inkling-2-Mini-MLX-8bit"
+
+
+def test_pin_beats_passive_composer_seed() -> None:
+    """The picker auto-fills with default/last-used — that seed must not
+    override a bot pin (the CFO chat was gated out of its 200K model by it)."""
+    assert (
+        resolve_model_with_bot_pin(_SEED, _PIN, default_model=_SEED, last_used_model=_SEED)
+        == _PIN
+    )
+    assert (
+        resolve_model_with_bot_pin(_SEED, _PIN, default_model="x", last_used_model=_SEED)
+        == _PIN
+    )
+
+
+def test_pin_applies_when_no_model_sent() -> None:
+    assert resolve_model_with_bot_pin("", _PIN, default_model=_SEED) == _PIN
+
+
+def test_explicit_different_pick_beats_pin() -> None:
+    other = "zai-coding-plan/glm-5.3-flash"
+    assert (
+        resolve_model_with_bot_pin(other, _PIN, default_model=_SEED, last_used_model=_SEED)
+        == other
+    )
+
+
+def test_no_pin_returns_explicit_untouched() -> None:
+    assert resolve_model_with_bot_pin(_SEED, "", default_model=_SEED) == _SEED
+    assert resolve_model_with_bot_pin("", "", default_model=_SEED) == ""

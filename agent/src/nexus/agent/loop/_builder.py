@@ -68,6 +68,20 @@ def _measure_call_overhead(tool_reg: Any, skill_registry: Any, home: Any) -> Non
     except Exception:
         log.debug("overhead measurement: registry exposes no specs()", exc_info=True)
         return
+    # Budget against the schemas the provider actually sees — the advertised
+    # set — even when the specs() patch inside build_tool_registry didn't
+    # install (a transient config-read failure at build time silently skips
+    # it). Measuring the full ~52-tool block (~24K) once left 0 usable tokens
+    # on a 32K-window model and refused every turn for the whole process:
+    # the measure-once guard below makes a bad measurement sticky.
+    try:
+        from ..tool_discovery import advertised_spec_names
+
+        advertised = advertised_spec_names()
+        if advertised:
+            specs = [s for s in specs if s.name in advertised]
+    except Exception:
+        log.debug("overhead measurement: advertised-set filter failed", exc_info=True)
     try:
         schema_text = json.dumps(
             [
