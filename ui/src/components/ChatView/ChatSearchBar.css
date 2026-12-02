@@ -22,7 +22,7 @@
   padding: 6px 10px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--bg-inset, transparent);
+  background: var(--bg-inset);
   color: var(--fg);
   font-size: 13px;
   outline: none;
@@ -75,6 +75,6 @@
 }
 
 @keyframes chat-search-pulse {
-  0% { box-shadow: 0 0 0 3px var(--accent, #d9a441); }
+  0% { box-shadow: 0 0 0 3px var(--accent); }
   100% { box-shadow: 0 0 0 0 transparent; }
 }

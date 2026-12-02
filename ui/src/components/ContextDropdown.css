@@ -56,7 +56,7 @@
 .ctx-dropdown-gauge-track {
   position: relative;
   height: 6px;
-  background: var(--bg-inset, rgba(255, 255, 255, 0.06));
+  background: var(--bg-inset);
   border-radius: 3px;
   overflow: visible;
 }
@@ -139,7 +139,7 @@
   font-weight: 500;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--bg-inset, rgba(255, 255, 255, 0.04));
+  background: var(--bg-inset);
   color: var(--fg);
   cursor: pointer;
   transition: opacity 0.15s;
@@ -155,14 +155,14 @@
 }
 
 .ctx-btn-primary {
-  background: var(--accent, #6366f1);
-  border-color: var(--accent, #6366f1);
-  color: var(--fg-on-accent, #fff);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--fg-on-accent);
 }
 
 .ctx-btn-danger {
-  border-color: var(--danger, #ef4444);
-  color: var(--danger, #ef4444);
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .ctx-dropdown-result {

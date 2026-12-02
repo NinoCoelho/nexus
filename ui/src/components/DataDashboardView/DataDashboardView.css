@@ -58,7 +58,7 @@
 .data-dash-action-btn:hover { background: var(--accent-bg); border-color: var(--accent); }
 
 .data-dash-action-btn--danger {
-  color: var(--danger, #d33);
+  color: var(--danger);
   background: transparent;
 }
 .data-dash-action-btn--danger:hover {
@@ -91,7 +91,7 @@
 }
 .data-dash-hint code {
   font-size: 11px;
-  background: var(--bg-panel, #fff);
+  background: var(--bg-panel);
   padding: 1px 4px;
   border-radius: 3px;
 }
@@ -152,7 +152,7 @@
   transition: opacity 120ms ease;
 }
 .data-dash-chip:hover .data-dash-chip-remove { opacity: 1; }
-.data-dash-chip-remove:hover { color: var(--danger, #d33); }
+.data-dash-chip-remove:hover { color: var(--danger); }
 
 /* ── Inline run-status indicator ───────────────────────────────────────
    Surfaces last-run state for chat-kind operations: spinner during the
@@ -186,12 +186,12 @@
   height: 11px;
 }
 .data-dash-chip-status--done .data-dash-chip-status-icon {
-  color: var(--good, #2a9d4a);
-  background: color-mix(in srgb, var(--good, #2a9d4a) 16%, transparent);
+  color: var(--good);
+  background: color-mix(in srgb, var(--good) 16%, transparent);
 }
 .data-dash-chip-status--failed .data-dash-chip-status-icon {
-  color: var(--bad, #d84f4f);
-  background: color-mix(in srgb, var(--bad, #d84f4f) 18%, transparent);
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 18%, transparent);
 }
 .data-dash-chip-status--failed {
   /* Slow pulse to draw the eye to a failed chip without being obnoxious. */
@@ -479,7 +479,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 10px 12px;
-  background: var(--bg-soft, rgba(255, 80, 80, 0.06));
+  background: var(--bg-soft);
   border: 1px solid rgba(255, 80, 80, 0.25);
   border-radius: 6px;
 }
@@ -511,7 +511,7 @@
   margin: 6px 0 0;
   padding: 8px;
   font-size: 11px;
-  background: var(--bg-deep, rgba(0, 0, 0, 0.2));
+  background: var(--bg-deep);
   border-radius: 4px;
   overflow-x: auto;
   max-height: 200px;
@@ -533,7 +533,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  background: var(--bg-deep, rgba(0, 0, 0, 0.15));
+  background: var(--bg-deep);
 }
 .dashboard-wizard-msg {
   padding: 8px 10px;
@@ -548,15 +548,15 @@
 }
 .dashboard-wizard-msg--user {
   align-self: flex-end;
-  background: var(--accent-lo, rgba(80, 130, 255, 0.15));
-  border: 1px solid var(--accent-lo, rgba(80, 130, 255, 0.3));
+  background: var(--accent-lo);
+  border: 1px solid var(--accent-lo);
 }
 .dashboard-wizard-msg--system {
   align-self: center;
   background: var(--bg-soft, color-mix(in srgb, var(--fg) 3%, transparent));
   border: 1px dashed var(--border, color-mix(in srgb, var(--fg) 12%, transparent));
   font-size: 12px;
-  color: var(--fg-muted, rgba(255, 255, 255, 0.5));
+  color: var(--fg-muted);
   font-style: italic;
 }
 .dashboard-wizard-msg--assistant {
@@ -569,7 +569,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 10px;
-  border: 1px solid var(--accent-lo, rgba(80, 200, 120, 0.4));
+  border: 1px solid var(--accent-lo);
   border-radius: 6px;
   background: rgba(80, 200, 120, 0.06);
 }
@@ -582,7 +582,7 @@
   margin: 0;
   padding: 8px;
   font-size: 11.5px;
-  background: var(--bg-deep, rgba(0, 0, 0, 0.2));
+  background: var(--bg-deep);
   border-radius: 4px;
   overflow-x: auto;
   max-height: 220px;
@@ -615,15 +615,15 @@
   color: var(--fg, color-mix(in srgb, var(--fg) 88%, transparent));
 }
 .wizard-viz-pill--active {
-  background: var(--accent-lo, rgba(80, 130, 255, 0.2));
-  border-color: var(--accent-lo, rgba(80, 130, 255, 0.4));
+  background: var(--accent-lo);
+  border-color: var(--accent-lo);
   color: var(--fg, color-mix(in srgb, var(--fg) 92%, transparent));
 }
 .wizard-preview-chart {
   min-height: 120px;
   max-height: 300px;
   overflow-y: auto;
-  background: var(--bg-deep, rgba(0, 0, 0, 0.12));
+  background: var(--bg-deep);
   border-radius: 4px;
   border: 1px solid var(--border, color-mix(in srgb, var(--fg) 6%, transparent));
 }
@@ -646,7 +646,7 @@
   flex-direction: column;
   gap: 6px;
   padding: 8px;
-  background: var(--bg-deep, rgba(0, 0, 0, 0.15));
+  background: var(--bg-deep);
   border-radius: 6px;
   border: 1px solid var(--border, color-mix(in srgb, var(--fg) 8%, transparent));
   margin: 8px 0;
@@ -683,7 +683,7 @@
   padding: 2px 6px;
   border-radius: 999px;
   background: rgba(255, 180, 80, 0.2);
-  color: var(--warn, #f59e0b);
+  color: var(--warn);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   font-weight: 600;
@@ -711,7 +711,7 @@
   font-size: 13px;
   line-height: 1.5;
   color: var(--fg);
-  background: var(--bg-deep, rgba(0, 0, 0, 0.2));
+  background: var(--bg-deep);
   border: 1px solid var(--border, color-mix(in srgb, var(--fg) 12%, transparent));
   border-radius: 6px;
   resize: vertical;
@@ -719,7 +719,7 @@
   tab-size: 2;
 }
 .widget-sql-editor-textarea:focus {
-  border-color: var(--accent, rgba(99, 144, 255, 0.5));
+  border-color: var(--accent);
 }
 .widget-sql-editor-error {
   padding: 8px 10px;

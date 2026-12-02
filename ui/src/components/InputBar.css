@@ -21,7 +21,7 @@
   padding: 3px 6px 3px 10px;
   border-radius: 999px;
   border: 1px dashed var(--border-soft);
-  background: var(--bg-raised, transparent);
+  background: var(--bg-raised);
   color: var(--fg-faint);
   font-family: var(--font-ui);
   font-size: 11.5px;
@@ -51,7 +51,7 @@
 
 .queue-chip-x:hover {
   background: var(--border-soft);
-  color: var(--fg-main, inherit);
+  color: var(--fg-main);
 }
 
 .queue-chip-spinner {
@@ -359,9 +359,9 @@
 
 /* stop variant: red — matches original */
 .input-stop-btn {
-  background: var(--danger, #c85050);
+  background: var(--danger);
 }
 
 .input-stop-btn:hover {
-  background: var(--danger-hi, #d96464);
+  background: var(--danger-hi);
 }

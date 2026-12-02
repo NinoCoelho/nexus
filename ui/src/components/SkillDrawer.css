@@ -57,12 +57,12 @@
 }
 
 .drawer-close--danger {
-  color: var(--accent-danger, #c66);
+  color: var(--accent-danger);
 }
 
 .drawer-close--danger:hover {
   color: #fff;
-  background: var(--accent-danger, #c66);
+  background: var(--accent-danger);
 }
 
 .drawer-body {

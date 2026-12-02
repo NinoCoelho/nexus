@@ -691,9 +691,9 @@
 .model-tier-chip--heavy { color: #d97757; border-color: #d9775755; }
 
 .model-tier-chip--active {
-  background: var(--accent, #4c8bf5);
+  background: var(--accent);
   color: var(--fg-on-accent);
-  border-color: var(--accent, #4c8bf5);
+  border-color: var(--accent);
 }
 
 .settings-model-notes {
@@ -714,7 +714,7 @@
 .sound-slider {
   flex: 1;
   min-width: 120px;
-  accent-color: var(--accent, #4c8bf5);
+  accent-color: var(--accent);
   cursor: pointer;
 }
 .sound-slider:disabled {

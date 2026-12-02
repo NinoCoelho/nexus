@@ -469,7 +469,7 @@ export default function TriggerTestModal({
                   placeholder='{"key": "value"}'
                 />
                 {manualError && (
-                  <div style={{ color: "var(--danger, #e53935)", fontSize: 12, marginTop: 4 }}>
+                  <div style={{ color: "var(--danger)", fontSize: 12, marginTop: 4 }}>
                     {manualError}
                   </div>
                 )}

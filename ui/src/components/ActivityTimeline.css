@@ -16,7 +16,7 @@
 .at-line {
   width: 16px;
   height: 1px;
-  background: var(--border-soft, rgba(0, 0, 0, 0.12));
+  background: var(--border-soft);
   flex-shrink: 0;
 }
 
@@ -29,9 +29,9 @@
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  border: 2px solid var(--border-soft, rgba(0, 0, 0, 0.12));
-  background: var(--bg, #fff);
-  color: var(--fg-faint, #888);
+  border: 2px solid var(--border-soft);
+  background: var(--bg);
+  color: var(--fg-faint);
   cursor: pointer;
   transition: all 180ms ease;
   flex-shrink: 0;
@@ -41,8 +41,8 @@
 
 .at-badge:hover {
   transform: scale(1.12);
-  border-color: var(--accent, #888);
-  color: var(--accent, #888);
+  border-color: var(--accent);
+  color: var(--accent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
@@ -64,49 +64,49 @@
 
 /* ── Tool badge: idle (pending, not latest) ─────────────────────── */
 .at-badge--idle {
-  border-color: var(--border, rgba(0, 0, 0, 0.15));
-  color: var(--fg-faint, #888);
+  border-color: var(--border);
+  color: var(--fg-faint);
 }
 
 /* ── Tool badge: done ───────────────────────────────────────────── */
 .at-badge--done {
-  border-color: var(--sage, #6a9a7a);
-  color: var(--sage, #6a9a7a);
-  background: color-mix(in srgb, var(--sage, #6a9a7a) 8%, var(--bg, #fff));
+  border-color: var(--sage);
+  color: var(--sage);
+  background: color-mix(in srgb, var(--sage) 8%, var(--bg));
 }
 
 .at-badge--done:hover {
-  border-color: var(--sage, #6a9a7a);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sage, #6a9a7a) 15%, transparent);
+  border-color: var(--sage);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sage) 15%, transparent);
 }
 
 /* ── Tool badge: pulsing (active during streaming) ──────────────── */
 .at-badge--pulsing {
-  border-color: var(--copper, #c07a3a);
-  color: var(--copper, #c07a3a);
-  background: color-mix(in srgb, var(--copper, #c07a3a) 8%, var(--bg, #fff));
+  border-color: var(--copper);
+  color: var(--copper);
+  background: color-mix(in srgb, var(--copper) 8%, var(--bg));
   animation: at-pulse 1.4s ease-in-out infinite;
 }
 
 @keyframes at-pulse {
   0%, 100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--copper, #c07a3a) 40%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--copper) 40%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--copper, #c07a3a) 0%, transparent);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--copper) 0%, transparent);
   }
 }
 
 .at-badge--pulsing:hover {
   animation: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--copper, #c07a3a) 15%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--copper) 15%, transparent);
 }
 
 /* ── Tool badge: error ──────────────────────────────────────────── */
 .at-badge--error {
-  border-color: var(--bad, #c85a5a);
-  color: var(--bad, #c85a5a);
-  background: color-mix(in srgb, var(--bad, #c85a5a) 8%, var(--bg, #fff));
+  border-color: var(--bad);
+  color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 8%, var(--bg));
 }
 
 /* ── Text badge (smaller, neutral) ─────────────────────────────── */
@@ -114,14 +114,14 @@
   width: 24px;
   height: 24px;
   border-color: color-mix(in srgb, var(--border-soft) 80%, transparent);
-  background: var(--bg-inset, rgba(0, 0, 0, 0.03));
-  color: var(--fg-faint, #aaa);
+  background: var(--bg-inset);
+  color: var(--fg-faint);
 }
 
 .at-badge--text:hover {
-  border-color: var(--accent, #888);
-  color: var(--accent, #888);
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg, #fff));
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
 }
 
 /* ── Count badge (×N) ───────────────────────────────────────────── */
@@ -134,22 +134,22 @@
   line-height: 1;
   padding: 2px 4px;
   border-radius: 8px;
-  background: var(--bg, #fff);
-  color: var(--fg-faint, #888);
-  border: 1px solid var(--border-soft, rgba(0, 0, 0, 0.12));
+  background: var(--bg);
+  color: var(--fg-faint);
+  border: 1px solid var(--border-soft);
   pointer-events: none;
 }
 
 .at-badge--done .at-badge-count {
-  background: color-mix(in srgb, var(--sage, #6a9a7a) 12%, var(--bg));
-  color: var(--sage, #6a9a7a);
-  border-color: color-mix(in srgb, var(--sage, #6a9a7a) 30%, transparent);
+  background: color-mix(in srgb, var(--sage) 12%, var(--bg));
+  color: var(--sage);
+  border-color: color-mix(in srgb, var(--sage) 30%, transparent);
 }
 
 .at-badge--pulsing .at-badge-count {
-  background: color-mix(in srgb, var(--copper, #c07a3a) 12%, var(--bg));
-  color: var(--copper, #c07a3a);
-  border-color: color-mix(in srgb, var(--copper, #c07a3a) 30%, transparent);
+  background: color-mix(in srgb, var(--copper) 12%, var(--bg));
+  color: var(--copper);
+  border-color: color-mix(in srgb, var(--copper) 30%, transparent);
 }
 
 /* ── Subtask counter on badge ─────────────────────────────── */
@@ -163,8 +163,8 @@
   line-height: 1;
   padding: 1px 4px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--copper, #c07a3a) 15%, var(--bg));
-  color: var(--copper, #c07a3a);
+  background: color-mix(in srgb, var(--copper) 15%, var(--bg));
+  color: var(--copper);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -184,7 +184,7 @@
   align-items: center;
   gap: 4px;
   font-size: 11px;
-  color: var(--fg-faint, #888);
+  color: var(--fg-faint);
   padding: 1px 0;
   cursor: default;
 }
@@ -203,14 +203,14 @@
 }
 
 .at-subtask-dot--pending {
-  background: var(--copper, #c07a3a);
+  background: var(--copper);
   animation: at-pulse 1.4s ease-in-out infinite;
 }
 
 .at-subtask-dot--done {
-  background: var(--sage, #6a9a7a);
+  background: var(--sage);
 }
 
 .at-subtask-dot--error {
-  background: var(--bad, #c85a5a);
+  background: var(--bad);
 }

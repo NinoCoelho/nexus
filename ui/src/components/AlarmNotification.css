@@ -12,8 +12,8 @@
 
 .alarm-card {
   pointer-events: auto;
-  background: var(--bg-surface, #1a1a2e);
-  border: 1px solid var(--border, #2a2a3e);
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
   border-radius: 12px;
   padding: 16px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
@@ -21,7 +21,7 @@
 }
 
 .alarm-card--overdue {
-  border-color: var(--danger, #e53e3e);
+  border-color: var(--danger);
   box-shadow: 0 0 20px rgba(229, 62, 62, 0.3), 0 8px 32px rgba(0, 0, 0, 0.4);
 }
 
@@ -56,17 +56,17 @@
   flex-shrink: 0;
   width: 20px;
   height: 20px;
-  color: var(--accent, #6366f1);
+  color: var(--accent);
 }
 
 .alarm-card--overdue .alarm-icon {
-  color: var(--danger, #e53e3e);
+  color: var(--danger);
 }
 
 .alarm-title {
   font-weight: 600;
   font-size: 14px;
-  color: var(--fg, #e2e8f0);
+  color: var(--fg);
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -78,17 +78,17 @@
   font-weight: 700;
   text-align: center;
   padding: 8px 0;
-  color: var(--fg, #e2e8f0);
+  color: var(--fg);
   font-variant-numeric: tabular-nums;
 }
 
 .alarm-card--overdue .alarm-countdown {
-  color: var(--danger, #e53e3e);
+  color: var(--danger);
 }
 
 .alarm-meta {
   font-size: 12px;
-  color: var(--fg-faint, #718096);
+  color: var(--fg-faint);
   margin-bottom: 12px;
 }
 
@@ -105,22 +105,22 @@
   flex: 1;
   padding: 6px 12px;
   border-radius: 6px;
-  border: 1px solid var(--border, #2a2a3e);
-  background: var(--bg-surface, #1a1a2e);
-  color: var(--fg, #e2e8f0);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--fg);
   font-size: 12px;
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
 }
 
 .alarm-actions button:hover {
-  background: var(--bg-hover, #2a2a3e);
-  border-color: var(--fg-faint, #718096);
+  background: var(--bg-hover);
+  border-color: var(--fg-faint);
 }
 
 .alarm-actions .alarm-btn--dismiss {
-  background: var(--accent, #6366f1);
-  border-color: var(--accent, #6366f1);
+  background: var(--accent);
+  border-color: var(--accent);
   color: #fff;
   font-weight: 600;
 }

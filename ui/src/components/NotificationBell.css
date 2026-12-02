@@ -153,7 +153,7 @@
 }
 
 .nx-bell-status--answered {
-  background: var(--sage, #5e8b6c);
+  background: var(--sage);
   color: var(--fg-on-status);
 }
 
@@ -298,7 +298,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: var(--fg-muted, #888);
+  color: var(--fg-muted);
   border-top: 1px solid var(--border);
   margin-top: 4px;
 }
@@ -307,7 +307,7 @@
   font-size: 11px;
   padding: 1px 6px;
   border-radius: 10px;
-  background: var(--bg-input, #f0f0f0);
-  color: var(--fg-muted, #666);
+  background: var(--bg-input);
+  color: var(--fg-muted);
   margin-left: 4px;
 }

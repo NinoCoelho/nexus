@@ -27,7 +27,7 @@
 .team-members {
   max-height: 200px;
   overflow-y: auto;
-  border: 1px solid var(--border, rgba(127, 127, 127, 0.3));
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 4px;
 }
@@ -49,11 +49,11 @@
 }
 
 .team-member:hover {
-  background: var(--hover, rgba(127, 127, 127, 0.12));
+  background: var(--hover);
 }
 
 .team-member--on {
-  background: var(--hover, rgba(127, 127, 127, 0.1));
+  background: var(--hover);
 }
 
 .team-member-dot {
@@ -77,8 +77,8 @@
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 999px;
-  background: var(--accent, #7c6cf0);
-  color: var(--fg-on-accent, #fff);
+  background: var(--accent);
+  color: var(--fg-on-accent);
 }
 
 .team-member-makelead {
@@ -102,14 +102,14 @@
   display: flex;
   gap: 8px;
   padding: 8px 10px;
-  border: 1px solid var(--border, rgba(127, 127, 127, 0.3));
+  border: 1px solid var(--border);
   border-radius: 8px;
   cursor: pointer;
   font-size: 12px;
 }
 
 .team-mode--on {
-  border-color: var(--accent, #7c6cf0);
+  border-color: var(--accent);
 }
 
 .team-mode strong {
@@ -127,7 +127,7 @@
 .team-cancel {
   padding: 6px 14px;
   border-radius: 8px;
-  border: 1px solid var(--border, rgba(127, 127, 127, 0.3));
+  border: 1px solid var(--border);
   background: none;
   color: inherit;
   cursor: pointer;
@@ -138,8 +138,8 @@
   padding: 6px 14px;
   border-radius: 8px;
   border: none;
-  background: var(--accent, #7c6cf0);
-  color: var(--fg-on-accent, #fff);
+  background: var(--accent);
+  color: var(--fg-on-accent);
   cursor: pointer;
   font-size: 13px;
 }
@@ -160,14 +160,14 @@
   display: flex;
   gap: 8px;
   padding: 8px 10px;
-  border: 1px solid var(--border, rgba(127, 127, 127, 0.3));
+  border: 1px solid var(--border);
   border-radius: 8px;
   cursor: pointer;
   font-size: 12px;
 }
 
 .delete-bot-option--on {
-  border-color: var(--bad, #e5534b);
+  border-color: var(--bad);
 }
 
 .delete-bot-option strong {
@@ -184,7 +184,7 @@
   padding: 6px 14px;
   border-radius: 8px;
   border: none;
-  background: var(--bad, #e5534b);
+  background: var(--bad);
   color: #fff;
   cursor: pointer;
   font-size: 13px;

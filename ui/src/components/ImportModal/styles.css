@@ -1,5 +1,5 @@
 .import-modal-dialog {
-  background: var(--bg-primary, #1a1a2e);
+  background: var(--bg-primary);
   border-radius: 12px;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
   max-height: 85vh;
@@ -10,7 +10,7 @@
 }
 
 .import-modal-title {
-  border-bottom: 1px solid var(--border, #2a2a4a);
+  border-bottom: 1px solid var(--border);
   font-size: 16px;
   font-weight: 600;
   padding: 16px 20px;
@@ -25,7 +25,7 @@
 
 .import-modal-footer {
   align-items: center;
-  border-top: 1px solid var(--border, #2a2a4a);
+  border-top: 1px solid var(--border);
   display: flex;
   gap: 8px;
   padding: 12px 20px;
@@ -46,26 +46,26 @@
 
 .import-select-all-btn {
   background: none;
-  border: 1px solid var(--border, #2a2a4a);
+  border: 1px solid var(--border);
   border-radius: 4px;
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   cursor: pointer;
   font-size: 12px;
   padding: 4px 8px;
 }
 
 .import-select-all-btn:hover {
-  border-color: var(--accent, #6c63ff);
-  color: var(--accent, #6c63ff);
+  border-color: var(--accent);
+  color: var(--accent);
 }
 
 .import-file-count {
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   font-size: 12px;
 }
 
 .import-file-tree {
-  border: 1px solid var(--border, #2a2a4a);
+  border: 1px solid var(--border);
   border-radius: 8px;
   max-height: 300px;
   overflow-y: auto;
@@ -80,18 +80,18 @@
 }
 
 .import-tree-row:hover {
-  background: var(--bg-hover, rgba(255, 255, 255, 0.03));
+  background: var(--bg-hover);
 }
 
 .import-tree-expand {
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   cursor: pointer;
   font-size: 10px;
   width: 12px;
 }
 
 .import-tree-checkbox {
-  accent-color: var(--accent, #6c63ff);
+  accent-color: var(--accent);
   cursor: pointer;
   height: 14px;
   width: 14px;
@@ -111,7 +111,7 @@
 }
 
 .import-tree-size {
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   font-size: 11px;
 }
 
@@ -119,8 +119,8 @@
 
 .import-export-banner {
   align-items: center;
-  background: var(--bg-secondary, rgba(108, 99, 255, 0.1));
-  border: 1px solid var(--accent, #6c63ff);
+  background: var(--bg-secondary);
+  border: 1px solid var(--accent);
   border-radius: 8px;
   display: flex;
   gap: 12px;
@@ -138,7 +138,7 @@
 }
 
 .import-export-desc {
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   font-size: 12px;
   margin-top: 4px;
 }
@@ -150,7 +150,7 @@
 }
 
 .import-export-option {
-  border: 1px solid var(--border, #2a2a4a);
+  border: 1px solid var(--border);
   border-radius: 8px;
   cursor: pointer;
   display: flex;
@@ -159,11 +159,11 @@
 }
 
 .import-export-option.active {
-  border-color: var(--accent, #6c63ff);
+  border-color: var(--accent);
 }
 
 .import-export-option input[type="radio"] {
-  accent-color: var(--accent, #6c63ff);
+  accent-color: var(--accent);
   margin-top: 2px;
 }
 
@@ -173,7 +173,7 @@
 }
 
 .import-export-option-desc {
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   font-size: 12px;
   margin-top: 2px;
 }
@@ -187,19 +187,19 @@
 }
 
 .import-csv-desc {
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   font-size: 12px;
   margin-bottom: 12px;
 }
 
 .import-csv-table {
-  border: 1px solid var(--border, #2a2a4a);
+  border: 1px solid var(--border);
   border-radius: 8px;
   overflow-x: auto;
 }
 
 .import-csv-header {
-  border-bottom: 1px solid var(--border, #2a2a4a);
+  border-bottom: 1px solid var(--border);
   display: flex;
   font-size: 11px;
   font-weight: 600;
@@ -215,7 +215,7 @@
 }
 
 .import-csv-row:hover {
-  background: var(--bg-hover, rgba(255, 255, 255, 0.03));
+  background: var(--bg-hover);
 }
 
 .import-csv-col-name {
@@ -229,7 +229,7 @@
 .import-csv-col-cols,
 .import-csv-col-rows,
 .import-csv-col-size {
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   flex: 1;
   font-size: 12px;
 }
@@ -239,19 +239,19 @@
 }
 
 .import-csv-select {
-  background: var(--bg-primary, #1a1a2e);
-  border: 1px solid var(--border, #2a2a4a);
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
   border-radius: 4px;
-  color: var(--text-primary, #e0e0e0);
+  color: var(--text-primary);
   font-size: 12px;
   padding: 2px 4px;
   width: 100%;
 }
 
 .import-csv-app-info {
-  background: var(--bg-secondary, rgba(108, 99, 255, 0.08));
+  background: var(--bg-secondary);
   border-radius: 6px;
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   font-size: 12px;
   margin-top: 12px;
   padding: 8px 12px;
@@ -266,10 +266,10 @@
 }
 
 .import-process-textarea {
-  background: var(--bg-primary, #1a1a2e);
-  border: 1px solid var(--border, #2a2a4a);
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
   border-radius: 6px;
-  color: var(--text-primary, #e0e0e0);
+  color: var(--text-primary);
   font-size: 13px;
   padding: 8px 12px;
   resize: vertical;
@@ -277,16 +277,16 @@
 }
 
 .import-process-textarea:focus {
-  border-color: var(--accent, #6c63ff);
+  border-color: var(--accent);
   outline: none;
 }
 
 .import-process-textarea::placeholder {
-  color: var(--text-secondary, #666);
+  color: var(--text-secondary);
 }
 
 .import-process-skip {
-  color: var(--text-secondary, #666);
+  color: var(--text-secondary);
   font-size: 11px;
   margin-top: 4px;
 }
@@ -310,7 +310,7 @@
 }
 
 .import-warning-detail {
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   font-size: 12px;
   margin-top: 2px;
 }
@@ -324,7 +324,7 @@
 }
 
 .import-checkbox-label input[type="checkbox"] {
-  accent-color: var(--accent, #6c63ff);
+  accent-color: var(--accent);
 }
 
 .import-dest-dir {
@@ -339,17 +339,17 @@
 }
 
 .import-dest-dir-input {
-  background: var(--bg-primary, #1a1a2e);
-  border: 1px solid var(--border, #2a2a4a);
+  background: var(--bg-primary);
+  border: 1px solid var(--border);
   border-radius: 6px;
-  color: var(--text-primary, #e0e0e0);
+  color: var(--text-primary);
   font-size: 13px;
   padding: 6px 10px;
   width: 100%;
 }
 
 .import-dest-dir-input:focus {
-  border-color: var(--accent, #6c63ff);
+  border-color: var(--accent);
   outline: none;
 }
 
@@ -368,14 +368,14 @@
 }
 
 .import-confirm-item {
-  border-bottom: 1px solid var(--border, #2a2a4a);
+  border-bottom: 1px solid var(--border);
   display: flex;
   justify-content: space-between;
   padding: 8px 0;
 }
 
 .import-confirm-label {
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   font-size: 13px;
 }
 
@@ -393,26 +393,26 @@
 }
 
 .import-progress-bar-container {
-  background: var(--bg-secondary, rgba(255, 255, 255, 0.05));
+  background: var(--bg-secondary);
   border-radius: 4px;
   height: 6px;
   overflow: hidden;
 }
 
 .import-progress-bar {
-  background: var(--accent, #6c63ff);
+  background: var(--accent);
   height: 100%;
   transition: width 0.3s ease;
 }
 
 .import-progress-label {
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   font-size: 12px;
   text-align: center;
 }
 
 .import-log {
-  border: 1px solid var(--border, #2a2a4a);
+  border: 1px solid var(--border);
   border-radius: 8px;
   max-height: 200px;
   overflow-y: auto;
@@ -432,7 +432,7 @@
 }
 
 .import-log-entry--working .import-log-icon {
-  color: var(--accent, #6c63ff);
+  color: var(--accent);
 }
 
 .import-log-entry--error .import-log-icon {
@@ -452,7 +452,7 @@
 }
 
 .import-log-action {
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   font-size: 11px;
 }
 
@@ -479,8 +479,8 @@
 
 .import-csv-spinner {
   animation: spin 1s linear infinite;
-  border: 2px solid var(--border, #2a2a4a);
-  border-top-color: var(--accent, #6c63ff);
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
   border-radius: 50%;
   height: 24px;
   width: 24px;
@@ -493,7 +493,7 @@
 }
 
 .import-csv-review-empty {
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   font-size: 13px;
   text-align: center;
 }
@@ -504,7 +504,7 @@
 }
 
 .import-csv-review-desc {
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   font-size: 12px;
 }
 
@@ -515,7 +515,7 @@
 }
 
 .import-csv-entity {
-  border: 1px solid var(--border, #2a2a4a);
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 10px 12px;
 }
@@ -533,7 +533,7 @@
 }
 
 .import-csv-field-tag {
-  background: var(--bg-secondary, rgba(255, 255, 255, 0.05));
+  background: var(--bg-secondary);
   border-radius: 4px;
   display: inline-flex;
   font-size: 11px;
@@ -542,7 +542,7 @@
 }
 
 .import-csv-field-kind {
-  color: var(--accent, #6c63ff);
+  color: var(--accent);
 }
 
 .import-csv-rels {
@@ -556,7 +556,7 @@
 }
 
 .import-csv-rel {
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   display: flex;
   font-size: 12px;
   gap: 8px;
@@ -564,17 +564,17 @@
 }
 
 .import-csv-rel-from {
-  color: var(--text-primary, #e0e0e0);
+  color: var(--text-primary);
   font-weight: 500;
 }
 
 .import-csv-rel-type {
-  color: var(--accent, #6c63ff);
+  color: var(--accent);
   font-style: italic;
 }
 
 .import-csv-rel-to {
-  color: var(--text-primary, #e0e0e0);
+  color: var(--text-primary);
   font-weight: 500;
 }
 
@@ -609,7 +609,7 @@
 }
 
 .import-done-stats {
-  color: var(--text-secondary, #aaa);
+  color: var(--text-secondary);
   display: flex;
   gap: 16px;
   font-size: 13px;

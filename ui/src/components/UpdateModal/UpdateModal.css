@@ -132,7 +132,7 @@
 
 .update-error {
   padding: 12px 20px;
-  color: var(--danger, #e53e3e);
+  color: var(--danger);
   font-size: 13px;
 }
 

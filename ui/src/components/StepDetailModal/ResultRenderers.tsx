@@ -64,7 +64,7 @@ function McpAppRenderer({ serverName, resourceUri, toolResult }: { serverName: s
     [serverName],
   );
 
-  if (error) return <div className="sdm-log-result" style={{ color: "var(--color-error, #c53030)" }}>MCP App: {error}</div>;
+  if (error) return <div className="sdm-log-result" style={{ color: "var(--bad)" }}>MCP App: {error}</div>;
   if (!html) return <div className="sdm-log-result">Loading MCP App…</div>;
   return <McpAppSandbox html={html} toolResult={toolResult} onToolCall={handleToolCall} />;
 }
@@ -114,7 +114,7 @@ export function InternalResourceRenderer({ resourceUri, toolResult }: { resource
     [],
   );
 
-  if (error) return <div className="sdm-log-result" style={{ color: "var(--color-error, #c53030)" }}>{error}</div>;
+  if (error) return <div className="sdm-log-result" style={{ color: "var(--bad)" }}>{error}</div>;
   if (!html) return <div className="sdm-log-result">Loading…</div>;
   return <McpAppSandbox html={html} toolResult={toolResult} onToolCall={handleToolCall} />;
 }

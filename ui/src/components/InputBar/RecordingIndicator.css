@@ -5,7 +5,7 @@
   flex: 1;
   min-width: 0;
   padding: 6px 10px;
-  background: var(--bg-inset, rgba(255, 255, 255, 0.04));
+  background: var(--bg-inset);
   border-radius: 14px;
   height: 36px;
 }
@@ -16,7 +16,7 @@
   border-radius: 50%;
   border: none;
   background: rgba(220, 80, 80, 0.15);
-  color: var(--danger, #c85050);
+  color: var(--danger);
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
@@ -33,7 +33,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--danger, #c85050);
+  background: var(--danger);
   animation: rec-pulse 1.2s ease-in-out infinite;
 }
 
@@ -70,7 +70,7 @@
 /* ── "About to send" grace countdown ─────────────────────────────── */
 
 .recording-indicator--ending {
-  background: color-mix(in srgb, var(--accent, #6c8cff) 10%, var(--bg-inset, rgba(255, 255, 255, 0.04)));
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-inset));
 }
 
 .recording-ending-bar {

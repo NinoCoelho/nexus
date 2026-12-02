@@ -200,7 +200,7 @@
   text-transform: uppercase;
   border-radius: 999px;
   background: var(--accent);
-  color: var(--fg-on-accent, #000);
+  color: var(--fg-on-accent);
   vertical-align: 1px;
 }
 

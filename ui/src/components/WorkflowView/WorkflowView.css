@@ -52,7 +52,7 @@
   height: 18px;
   border: none;
   border-radius: 9px;
-  background: var(--border, #444);
+  background: var(--border);
   cursor: pointer;
   padding: 0;
   transition: background 0.15s;
@@ -60,7 +60,7 @@
 }
 
 .wf-toggle-switch.on {
-  background: var(--accent, #4f8af7);
+  background: var(--accent);
 }
 
 .wf-toggle-knob {
@@ -86,7 +86,7 @@
 }
 
 .wf-toggle-label.on {
-  color: var(--accent, #4f8af7);
+  color: var(--accent);
 }
 
 .workflow-body {

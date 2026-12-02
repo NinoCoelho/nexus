@@ -83,7 +83,7 @@ export default function CookiesSection() {
             style={{
               maxHeight: 200,
               overflowY: "auto",
-              border: "1px solid var(--border, #333)",
+              border: "1px solid var(--border)",
               borderRadius: 6,
             }}
           >
@@ -95,7 +95,7 @@ export default function CookiesSection() {
                   alignItems: "center",
                   justifyContent: "space-between",
                   padding: "6px 10px",
-                  borderBottom: "1px solid var(--border, #222)",
+                  borderBottom: "1px solid var(--border)",
                   fontSize: 12,
                 }}
               >

@@ -105,7 +105,7 @@ export function ToolParamField({
     <>
       {name}
       {required && (
-        <span style={{ color: "var(--accent, #f90)", marginLeft: 2 }}>*</span>
+        <span style={{ color: "var(--accent)", marginLeft: 2 }}>*</span>
       )}
     </>
   );

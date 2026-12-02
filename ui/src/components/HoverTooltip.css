@@ -2,9 +2,9 @@
   position: fixed;
   z-index: 10000;
   pointer-events: none;
-  background: var(--bg-panel, #1f1f1f);
-  color: var(--fg, #e5e5e5);
-  border: 1px solid var(--border, #333);
+  background: var(--bg-panel);
+  color: var(--fg);
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 6px 10px;
   font-size: 12px;

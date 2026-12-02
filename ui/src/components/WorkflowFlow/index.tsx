@@ -483,7 +483,7 @@ function Canvas({
       return edges.map((e) => ({
         ...e,
         className: "wf-edge-exec-dimmed",
-        style: { stroke: "var(--text-muted, #333)", opacity: 0.2, strokeDasharray: "5 5" },
+        style: { stroke: "var(--text-muted)", opacity: 0.2, strokeDasharray: "5 5" },
       }));
     }
     const executedIds = new Set(
@@ -505,9 +505,9 @@ function Canvas({
         (e.source.startsWith("trigger-") && executedIds.has(e.source));
       const targetExec = executedIds.has(e.target);
       if (sourceExec && targetExec) {
-        return { ...e, className: "wf-edge-exec-path", style: { stroke: "var(--success, #22c55e)", strokeWidth: 2 } };
+        return { ...e, className: "wf-edge-exec-path", style: { stroke: "var(--ok)", strokeWidth: 2 } };
       }
-      return { ...e, className: "wf-edge-exec-dimmed", style: { stroke: "var(--text-muted, #333)", opacity: 0.2, strokeDasharray: "5 5" } };
+      return { ...e, className: "wf-edge-exec-dimmed", style: { stroke: "var(--text-muted)", opacity: 0.2, strokeDasharray: "5 5" } };
     });
   }, [isMonitor, ir.monitorDetail, edges, migratedWf.triggers]);
 

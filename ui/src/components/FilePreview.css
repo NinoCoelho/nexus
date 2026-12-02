@@ -10,7 +10,7 @@
   margin: 0 auto;
   cursor: zoom-in;
   border-radius: 6px;
-  background: var(--bg, #111);
+  background: var(--bg);
 }
 
 .file-preview-image--zoomed {
@@ -27,9 +27,9 @@
 .file-preview-pdf {
   width: 100%;
   height: 75vh;
-  border: 1px solid var(--border, #333);
+  border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--bg, #111);
+  background: var(--bg);
 }
 
 .file-preview-video,
@@ -40,8 +40,8 @@
 }
 
 .file-preview-pre {
-  background: var(--bg, #111);
-  border: 1px solid var(--border, #333);
+  background: var(--bg);
+  border: 1px solid var(--border);
   border-radius: 6px;
   padding: 10px 12px;
   font-size: 12.5px;
@@ -66,7 +66,7 @@
 .file-preview-csv-scroll {
   overflow: auto;
   max-height: 60vh;
-  border: 1px solid var(--border, #333);
+  border: 1px solid var(--border);
   border-radius: 6px;
 }
 
@@ -78,7 +78,7 @@
 
 .file-preview-csv-table th,
 .file-preview-csv-table td {
-  border: 1px solid var(--border, #333);
+  border: 1px solid var(--border);
   padding: 4px 8px;
   text-align: left;
   white-space: nowrap;
@@ -87,7 +87,7 @@
 .file-preview-csv-head th {
   position: sticky;
   top: 0;
-  background: var(--bg-panel, #1a1a1a);
+  background: var(--bg-panel);
   font-weight: 600;
 }
 
@@ -95,24 +95,24 @@
   display: inline-block;
   padding: 4px 10px;
   font-size: 12px;
-  border: 1px solid var(--border, #333);
+  border: 1px solid var(--border);
   border-radius: 5px;
-  background: var(--bg-panel, #1a1a1a);
-  color: var(--fg, #e5e5e5);
+  background: var(--bg-panel);
+  color: var(--fg);
   cursor: pointer;
   text-decoration: none;
 }
 
 .file-preview-btn:hover {
-  background: var(--bg-hover, #262626);
+  background: var(--bg-hover);
 }
 
 .file-preview-binary-card {
   padding: 20px;
   text-align: center;
-  border: 1px dashed var(--border, #333);
+  border: 1px dashed var(--border);
   border-radius: 8px;
-  background: var(--bg-panel, #1a1a1a);
+  background: var(--bg-panel);
 }
 
 .file-preview-binary-label {

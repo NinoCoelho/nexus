@@ -47,12 +47,12 @@
 }
 
 .search-provider.is-stale {
-  border-color: var(--warning, #d9a441);
+  border-color: var(--warning);
 }
 
 .search-provider select,
 .search-provider input {
-  background: var(--bg-inset, transparent);
+  background: var(--bg-inset);
   color: var(--fg);
   border: 1px solid var(--border);
   border-radius: 4px;

@@ -1,6 +1,6 @@
 .mcp-app-container {
   position: relative;
-  border: 1px solid var(--color-border, #e0e0e0);
+  border: 1px solid var(--color-border);
   border-radius: 6px;
   overflow: hidden;
 }
@@ -19,25 +19,25 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: var(--bg-panel, rgba(30, 30, 30, 0.85));
-  border: 1px solid var(--border-soft, rgba(255, 255, 255, 0.1));
+  background: var(--bg-panel);
+  border: 1px solid var(--border-soft);
   border-radius: 6px;
-  color: var(--fg-dim, #888);
+  color: var(--fg-dim);
   cursor: pointer;
   opacity: 0;
   transition: opacity 150ms ease, color 150ms ease, background 150ms ease;
 }
 
 .mcp-app-zoom-btn:hover {
-  color: var(--fg, #eee);
-  background: var(--bg-hover, rgba(255, 255, 255, 0.08));
+  color: var(--fg);
+  background: var(--bg-hover);
 }
 
 .mcp-app-zoom-overlay {
   position: fixed;
   inset: 0;
   z-index: 400;
-  background: var(--backdrop, rgba(0, 0, 0, 0.6));
+  background: var(--backdrop);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
   display: flex;
@@ -48,8 +48,8 @@
 .mcp-app-zoom-frame {
   width: min(95vw, 1400px);
   height: 90vh;
-  background: var(--bg-panel, #1e1e1e);
-  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
   border-radius: 10px;
   display: flex;
   flex-direction: column;
@@ -62,10 +62,10 @@
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  border-bottom: 1px solid var(--border-soft, rgba(255, 255, 255, 0.08));
+  border-bottom: 1px solid var(--border-soft);
   font-size: 12px;
   font-weight: 600;
-  color: var(--fg-dim, #aaa);
+  color: var(--fg-dim);
   flex-shrink: 0;
 }
 
@@ -78,14 +78,14 @@
   background: none;
   border: none;
   border-radius: 6px;
-  color: var(--fg-dim, #888);
+  color: var(--fg-dim);
   cursor: pointer;
   transition: color 120ms, background 120ms;
 }
 
 .mcp-app-zoom-close:hover {
-  color: var(--fg, #eee);
-  background: var(--bg-hover, rgba(255, 255, 255, 0.08));
+  color: var(--fg);
+  background: var(--bg-hover);
 }
 
 .mcp-app-zoom-iframe {

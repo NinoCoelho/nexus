@@ -156,11 +156,11 @@
 }
 
 .sdm-log-dot--done {
-  background: var(--sage, #6a9a7a);
+  background: var(--sage);
 }
 
 .sdm-log-dot--pending {
-  background: var(--copper, #c07a3a);
+  background: var(--copper);
   animation: sdm-dot-pulse 1.4s ease-in-out infinite;
 }
 
@@ -170,7 +170,7 @@
 }
 
 .sdm-log-dot--error {
-  background: var(--bad, #c85a5a);
+  background: var(--bad);
 }
 
 .sdm-log-num {
@@ -212,7 +212,7 @@
 }
 
 .sdm-log-arrow {
-  color: var(--sage, #6a9a7a);
+  color: var(--sage);
   font-weight: 700;
   margin-right: 4px;
 }

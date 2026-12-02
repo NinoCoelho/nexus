@@ -477,7 +477,7 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: var(--accent, #d4855c);
+  background: var(--accent);
   border: 1px solid var(--border);
   cursor: pointer;
 }
@@ -486,7 +486,7 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: var(--accent, #d4855c);
+  background: var(--accent);
   border: 1px solid var(--border);
   cursor: pointer;
 }
@@ -531,7 +531,7 @@
 .ug-webgl-fallback-reason {
   font-family: var(--font-mono);
   font-size: 11px;
-  color: var(--accent, #d4855c);
+  color: var(--accent);
   background: var(--bg-inset);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -671,7 +671,7 @@
   z-index: 5;
   width: 240px;
   padding: 12px;
-  background: var(--bg-panel, #1d2025);
+  background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 10px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);

@@ -215,7 +215,7 @@ export default function SharingSection() {
                 flexDirection: "column",
                 gap: 14,
                 padding: 14,
-                border: "1px solid var(--border, #333)",
+                border: "1px solid var(--border)",
                 borderRadius: 8,
               }}
             >

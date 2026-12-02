@@ -204,7 +204,7 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
                   display: "block",
                 }} />
               </button>
-              <span style={{ fontSize: 11, color: isPaused ? "var(--warn, #f0a030)" : "var(--fg-dim)" }}>
+              <span style={{ fontSize: 11, color: isPaused ? "var(--warn)" : "var(--fg-dim)" }}>
                 {webhookEnabled ? "Active" : isPaused ? "Paused" : "Disabled"}
               </span>
               <button
@@ -256,14 +256,14 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
                       padding: "4px 8px",
                       fontSize: 11,
                       cursor: "pointer",
-                      color: webhookCopied ? "var(--ok, #4caf80)" : "var(--fg-dim)",
+                      color: webhookCopied ? "var(--ok)" : "var(--fg-dim)",
                     }}
                   >
                     {webhookCopied ? "Copied" : "Copy"}
                   </button>
                 </div>
                 {isPaused && (
-                  <div style={{ fontSize: 10, color: "var(--warn, #f0a030)", marginTop: 4 }}>
+                  <div style={{ fontSize: 10, color: "var(--warn)", marginTop: 4 }}>
                     Messages are still being captured. Re-enable to process them.
                   </div>
                 )}
@@ -285,12 +285,12 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
                 disabled={saving}
                 style={{
                   background: "none",
-                  border: "1px solid var(--danger, #e53935)",
+                  border: "1px solid var(--danger)",
                   borderRadius: 4,
                   padding: "4px 10px",
                   fontSize: 11,
                   cursor: "pointer",
-                  color: "var(--danger, #e53935)",
+                  color: "var(--danger)",
                   marginTop: 4,
                 }}
               >
@@ -298,8 +298,8 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
               </button>
             )}
             {confirmRemove && (
-              <div style={{ marginTop: 8, padding: "8px 10px", border: "1px solid var(--danger, #e53935)", borderRadius: 4, background: "rgba(229,57,53,0.06)" }}>
-                <div style={{ fontSize: 11, color: "var(--danger, #e53935)", marginBottom: 8 }}>
+              <div style={{ marginTop: 8, padding: "8px 10px", border: "1px solid var(--danger)", borderRadius: 4, background: "rgba(229,57,53,0.06)" }}>
+                <div style={{ fontSize: 11, color: "var(--danger)", marginBottom: 8 }}>
                   This webhook relay will be permanently deleted along with all queued
                   messages. External services using this URL will stop working. This cannot be undone.
                 </div>
@@ -309,7 +309,7 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
                     onClick={() => void handleRemoveWebhook()}
                     disabled={saving}
                     style={{
-                      background: "var(--danger, #e53935)",
+                      background: "var(--danger)",
                       color: "white",
                       border: "none",
                       borderRadius: 4,

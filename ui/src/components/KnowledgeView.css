@@ -1285,8 +1285,8 @@
 
 .kv-review-btn--reject:hover:not(:disabled) {
   color: var(--fg);
-  border-color: var(--danger, #e5484d);
-  background: color-mix(in srgb, var(--danger, #e5484d) 12%, transparent);
+  border-color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
 .kv-review-btn--keep:hover:not(:disabled) {
