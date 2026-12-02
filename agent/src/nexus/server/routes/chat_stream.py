@@ -199,7 +199,6 @@ async def chat_stream_route(
         try:
             from ...agent.bots import resolve_model_with_bot_pin
             from ...config_file import load_cached
-            from ..project_store import ProjectStore
 
             _project = await asyncio.to_thread(
                 ProjectStore(store._db_path).get, session.project_id

@@ -287,7 +287,7 @@ The agentic loop is powered by **Loom** — a reusable framework that provides t
 | **Docker Image** | Single multi-stage `Dockerfile` + `docker-compose.yml` — backend + bundled UI on one port, persistent state on a named volume, loopback auth model preserved via an internal `socat` proxy |
 | **Skills From Git** | `nexus skills install <git-url-or-path>` |
 | **ACP Bridge** | Optional Agent Communication Protocol over WebSocket with Ed25519 device auth |
-| **Cookie Export Extension** | Chrome extension exports browser cookies to Nexus for authenticated web scraping; `nexus cookies setup-chrome` installs the native messaging host |
+| **Cookie Import (CDP)** | Cookies are read straight off a managed Chrome over the DevTools Protocol and written to `~/.nexus/cookies/` for authenticated scraping — no separate extension to install |
 | **MCP Integration** | Client mode connects to external MCP servers (stdio / HTTP / SSE), discovers tools, and registers them in the live ToolRegistry. Server mode exposes Nexus tools to external hosts via Streamable HTTP bridge. Sampling and elicitation bridges let MCP servers request LLM completions and user input. Integrations Tab with one-box paste wizard for easy setup |
 | **MCP Apps** | Sandboxed iframes render interactive HTML from MCP servers inline in chat. Three built-in `ui://nexus/*` resources render kanban boards, dashboard chart widgets, and data tables as self-contained HTML pages inside `McpAppSandbox` |
 | **Inline Visual Tools** | `show_kanban`, `show_dashboard_widget`, and `show_data_table` tools return `ui://nexus/*` resource URIs that the UI intercepts and renders as MCP App iframes — rich visuals without bloating the text response |
@@ -1007,20 +1007,25 @@ Two ack modes via `[tts].ack_mode`:
 - `"voice"` (default) — acks only fire on voice-input turns.
 - `"always"` — the agent speaks its completion summary on every turn, even keyboard input. Useful for hands-free / accessibility use.
 
-### Cookie Export Extension
+### Cookie Import
 
-A Manifest V3 Chrome extension (`extension/`) exports browser cookies to the Nexus server for authenticated web scraping. The extension popup lists cookie domains with counts; the user selects domains and clicks "Export selected," which POSTs to `/cookies/import`. Cookies are stored in Netscape format at `~/.nexus/cookies/<domain>.cookies.txt` — the same format read by the Playwright-based web scraper.
+Cookies are read off a **managed Chrome over the DevTools Protocol**
+(`Network.getAllCookies`) and written in Netscape format to
+`~/.nexus/cookies/<domain>.cookies.txt` — the format loom's cookie store and
+the Playwright-based scraper already read. Log in once in the managed browser
+and the agent inherits the session; there is nothing to install.
 
-Port discovery is automatic: the extension tries native messaging first (`com.nexus.cookies`), then probes ports 18989–18999 for a `/health` response.
+`POST /cookies/import` remains as the generic ingestion endpoint for anything
+that wants to push cookies in from outside.
 
-Setup:
+The Settings drawer shows a Cookies section with a domain summary and
+per-domain remove buttons.
 
-```bash
-nexus cookies setup-chrome              # install native messaging host
-# Then: Chrome → chrome://extensions → Developer mode → Load unpacked → extension/
-```
-
-The Settings drawer also shows a Cookies section with domain summary, per-domain remove buttons, and setup instructions.
+> A separate Manifest V3 extension (`extension/`, plus a `nexus cookies
+> setup-chrome` native-messaging host) used to do this. It was retired once the
+> CDP path landed: it needed a second unpacked extension and a native host
+> installed per machine to accomplish what the managed browser already has
+> open. `chrome/` — the side panel — is now the only extension in the repo.
 
 ### Session Persistence & Sharing
 
@@ -1241,10 +1246,6 @@ nexus/
 ├── docker-compose.yml                  # Single-service compose recipe
 ├── docker/entrypoint.sh                # socat → loopback uvicorn launcher
 ├── .dockerignore
-├── extension/                        # Chrome cookie export extension (Manifest V3)
-│   ├── manifest.json
-│   ├── popup.html / popup.js / popup.css
-│   └── native-host/                 # Native messaging host + manifest template
 ├── CLAUDE.md
 └── LICENSE                             # BSL 1.1 (→ Apache 2.0 on 2030-05-04)
 ```
@@ -1497,7 +1498,6 @@ nexus config init | show | path
 nexus providers list | add <name> --base-url <url> [--key-env <VAR>] | remove <name>
 nexus models    list | add <id> --provider <p> --model <name> [--tags ...] | remove <id> | set-default <id>
 nexus skills    list | view <name> | install <git-url-or-path> | remove <name>
-nexus cookies   setup-chrome [--extension-id <id>]
 nexus version
 nexus doctor
 ```

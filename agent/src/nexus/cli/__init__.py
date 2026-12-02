@@ -8,7 +8,6 @@ from .backup_cmd import backup_app
 from .browser_cmd import browser_app
 from .chrome_cmd import chrome_app
 from .config_cmd import config_app
-from .cookies_cmd import cookies_app
 from .daemon_cmd import daemon_app
 from .ext_skill_cmd import skill_app
 from .graphrag_cmd import graphrag_app
@@ -37,7 +36,6 @@ app.add_typer(daemon_app, name="daemon")
 app.add_typer(trajectories_app, name="trajectories")
 app.add_typer(graphrag_app, name="graphrag")
 app.add_typer(backup_app, name="backup")
-app.add_typer(cookies_app, name="cookies")
 app.add_typer(tunnel_app, name="tunnel")
 app.add_typer(chrome_app, name="chrome")
 app.add_typer(bots_app, name="bots")
