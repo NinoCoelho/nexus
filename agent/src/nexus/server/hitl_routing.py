@@ -35,6 +35,20 @@ log = logging.getLogger(__name__)
 # can be extended later (e.g. with tab info) without breaking the check.
 CHROME_PANEL_CONTEXT = "Chrome side panel"
 
+# The kinds ``suppress_web_prompt`` is about. Ownership transfers a *question*
+# to another surface; it does not make the session's activity invisible. The
+# global channel also carries non-prompt kinds (job_started/job_done,
+# browser_event, voice_ack, settings_changed, turn_started/turn_settled) and
+# those must reach the web UI for every session regardless of who owns its
+# prompts — otherwise a Telegram-driven turn shows no running-task row and no
+# "bot is working" state, and the two SQLite lookups below run on traffic that
+# never needed them.
+PROMPT_KINDS = frozenset({
+    "user_request",
+    "user_request_auto",
+    "user_request_cancelled",
+})
+
 
 def session_is_chrome_panel(session_id: str) -> bool:
     """True when ``session_id`` was created by the Chrome side panel.

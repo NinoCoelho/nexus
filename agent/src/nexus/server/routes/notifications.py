@@ -9,11 +9,12 @@ Two endpoints:
   pending HITL request across all sessions, used to recover popups
   on page reload (mirrors ``/chat/{sid}/pending`` but global).
 
-Only HITL kinds (``user_request``, ``user_request_auto``,
-``user_request_cancelled``) flow through this channel — see the
-whitelist in ``session_store.pubsub``. Per-session activity events
-(delta, tool_call, tool_result, iter, reply) stay scoped to
-``/chat/{sid}/events``.
+The channel carries the HITL kinds (``user_request``, ``user_request_auto``,
+``user_request_cancelled``) plus a few coarse cross-session activity kinds
+(``job_started``/``job_done``, ``browser_event``, ``voice_ack``,
+``settings_changed``, ``turn_started``/``turn_settled``) — see the whitelist in
+``session_store.pubsub``. Per-token/per-iteration events (delta, tool_call,
+tool_result, iter, reply) stay scoped to ``/chat/{sid}/events``.
 
 Prompts for sessions owned by another surface are suppressed here (SSE
 and pending): Telegram-bound chats (the forwarder delivers there and the
@@ -21,6 +22,11 @@ user answers inline) and Chrome side-panel sessions (the panel owns its
 prompts). See ``server/hitl_routing.suppress_web_prompt`` — duplicating
 them in the UI dialog would race with the owning channel. The bell
 history keeps every prompt (audit trail).
+
+That suppression is **prompt-only** (``hitl_routing.PROMPT_KINDS``).
+Surface ownership moves a question, not a session's visibility: a
+Telegram-driven turn still belongs in the web UI's running-task list and
+still lights up its bot, so the activity kinds are never suppressed.
 """
 
 from __future__ import annotations
@@ -42,9 +48,26 @@ log = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _suppress_web_prompt(session_id: str) -> bool:
+def _prompt_owned_elsewhere(session_id: str) -> bool:
+    """For listings that are prompts by construction (pending requests)."""
     from ..hitl_routing import suppress_web_prompt
 
+    return suppress_web_prompt(session_id)
+
+
+def _suppress_web_prompt(kind: str, session_id: str) -> bool:
+    """Only *prompts* can be owned by another surface.
+
+    Activity kinds (job_started/job_done, browser_event, voice_ack,
+    settings_changed, turn_started/turn_settled) must reach the web UI for
+    every session: a Telegram-driven turn still belongs in the running-tasks
+    list and still lights up its bot. Gating on the kind also keeps the two
+    SQLite lookups off traffic that never needed them.
+    """
+    from ..hitl_routing import PROMPT_KINDS, suppress_web_prompt
+
+    if kind not in PROMPT_KINDS:
+        return False
     return suppress_web_prompt(session_id)
 
 
@@ -66,7 +89,7 @@ async def notifications_events(
                 yield b": ping\n\n"
                 continue
             session_id, event = item
-            if _suppress_web_prompt(session_id):
+            if _suppress_web_prompt(event.kind, session_id):
                 continue  # another surface owns these prompts — no UI dialog
             payload = {"session_id": session_id, **event.data}
             yield f"event: {event.kind}\ndata: {json.dumps(payload, ensure_ascii=False)}\n\n".encode()
@@ -116,7 +139,7 @@ def _collect_pending_local(
 ) -> None:
     seen: set[str] = set()
     for (sid, _rid), r in store.broker._requests.items():
-        if _suppress_web_prompt(sid):
+        if _prompt_owned_elsewhere(sid):
             continue
         seen.add(r.request_id)
         payload: dict[str, Any] = {
@@ -138,7 +161,7 @@ def _collect_pending_local(
         rid = row["request_id"]
         if rid in seen:
             continue
-        if _suppress_web_prompt(row["session_id"]):
+        if _prompt_owned_elsewhere(row["session_id"]):
             continue
         items.append({
             "session_id": row["session_id"],

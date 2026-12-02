@@ -46,6 +46,15 @@ _GLOBAL_HITL_KINDS = frozenset({
     # Fire-and-forget like calendar_alert; no bell/push treatment (the
     # _on_global_hitl_event hook only acts on user_request* kinds).
     "browser_event",
+    # Per-bot "in action" state for the sidebar/bot cards. These are the
+    # coarsest possible signal — exactly two per turn, both already carrying
+    # session_id — which is why they can be global while `delta`/`tool_call`
+    # cannot: those fire per token and per iteration, and fanning them out to
+    # every connected client is the firehose this whitelist exists to prevent.
+    # If a tool label is ever wanted here, publish one coalesced event rather
+    # than widening this set.
+    "turn_started",
+    "turn_settled",
 })
 
 # Cap per-subscriber SSE queues. A backgrounded/throttled browser tab stops
