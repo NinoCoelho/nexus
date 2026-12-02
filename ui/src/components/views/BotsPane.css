@@ -541,7 +541,7 @@ button.bots-meta-chip:hover {
   opacity: 0.6;
 }
 
-/* BotBrowserPanel — watch-only live view of the bot's managed Chrome. */
+/* BotBrowserPanel — live, interactive view of the bot's managed Chrome. */
 .bot-browser {
   display: flex;
   flex-direction: column;
@@ -566,6 +566,44 @@ button.bots-meta-chip:hover {
   border-radius: 8px;
 }
 
+/* Address bar — only rendered while the browser runs. */
+.bot-browser-urlbar {
+  display: flex;
+  gap: 6px;
+}
+
+.bot-browser-urlbar input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--fg);
+  background: var(--bg-inset);
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+}
+
+.bot-browser-urlbar input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.bot-browser-urlbar button {
+  padding: 6px 12px;
+  font-size: 11px;
+  color: var(--fg);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.bot-browser-urlbar button:disabled {
+  color: var(--btn-disabled);
+  cursor: default;
+}
+
 .bot-browser-view {
   position: relative;
   display: flex;
@@ -573,15 +611,29 @@ button.bots-meta-chip:hover {
   justify-content: center;
   min-height: 240px;
   overflow: hidden;
-  background: #000;
+  /* Letterbox around the frame: the screencast aspect rarely matches the
+     pane, and a themed inset reads better than pure black in light mode. */
+  background: var(--bg-inset);
   border: 1px solid var(--border);
   border-radius: 10px;
+}
+
+/* Focused = keystrokes are being forwarded to the page. Make that visible,
+   because a hidden keyboard grab is how you lose what you typed. */
+.bot-browser-view--interactive {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent-soft);
+}
+
+.bot-browser-view:focus-visible {
+  outline: none;
 }
 
 .bot-browser-view img {
   display: block;
   width: 100%;
   height: auto;
+  cursor: crosshair;
 }
 
 .bot-browser-error {
@@ -591,8 +643,45 @@ button.bots-meta-chip:hover {
   bottom: 0;
   padding: 6px 10px;
   font-size: 11px;
-  color: var(--bad);
-  background: rgba(0, 0, 0, 0.7);
+  color: var(--fg-on-status);
+  background: var(--bad);
+}
+
+/* Cookie-sharing picker (inside a Modal body). */
+.bot-browser-cookie-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.bot-browser-cookie-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  font-size: 12px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.bot-browser-cookie-row:hover {
+  background: var(--bg-hover);
+}
+
+.bot-browser-cookie-domain {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.bot-browser-cookie-count {
+  font-size: 11px;
+  color: var(--fg-faint);
 }
 
 .bot-browser-sub {

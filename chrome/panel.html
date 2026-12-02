@@ -1,5 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="mermaidcore">
+<!-- data-theme must match ui/src/theme/ThemeContext.tsx's DEFAULT_THEME: this
+     is only the value before port-capture.js has ever seen a Nexus page, and
+     a mismatch here is what made the panel render a different palette than
+     the app out of the box. applyTheme() in panel.js overrides it thereafter. -->
+<html lang="en" data-theme="neutrals">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -19,6 +23,7 @@
       <button id="btnGrant" hidden title="Allow reading pages you haven't clicked the icon on">Grant page access</button>
       <button id="btnGroup" hidden title="Add this tab to the Nexus tab group — grouped tabs become shared context">＋ Group</button>
       <span id="groupBadge" hidden></span>
+      <button id="btnShareLogin" title="Share this site's login with Nexus, so a bot's browser can act as you there">Share login</button>
       <button id="btnNew" title="Start a new conversation for this tab">New</button>
       <button id="btnStop" hidden title="Cancel the running turn">Stop</button>
     </div>

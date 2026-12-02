@@ -8,8 +8,9 @@
  *
  * Hover → thumbnail card (live screenshot + url/title, loaded on hover).
  * Click → popup panel (bell pattern: relative anchor, click-outside +
- * Escape): live screenshot with click-to-takeover (scaled to Chrome's
- * fixed 1440×900 viewport), context switcher (main + projects), activity
+ * Escape): live screenshot with click-to-takeover (normalized coordinates —
+ * the server maps them through the real CSS viewport), context switcher
+ * (main + projects), activity
  * log, stop/start. Everything rides the shared notifications SSE
  * (browser_event) — no dedicated channel.
  */
@@ -21,6 +22,7 @@ import "./BrowserIndicator.css";
 import {
   browserAction,
   browserScreenshotUrl,
+  browserTap,
   listBrowserInstances,
   stopBrowser,
   type BrowserStatus,
@@ -29,9 +31,6 @@ import { subscribeGlobalNotifications } from "../api/chat";
 import type { BrowserEventPayload } from "../api/chat";
 import { IconBrowser } from "./Sidebar/icons";
 
-/** Fixed logical viewport pinned at Chrome launch (--window-size). */
-const VIEWPORT_W = 1440;
-const VIEWPORT_H = 900;
 /** How long the icon keeps blinking after the last browser_event. */
 const ACTIVE_WINDOW_MS = 10_000;
 const POLL_MS = 10_000;
@@ -181,13 +180,22 @@ export default function BrowserIndicator({ contextKey = "main" }: Props) {
 
   const takeClick = useCallback(
     async (e: React.MouseEvent<HTMLImageElement>) => {
+      // Normalized fractions of the *rendered* image. The server scales them
+      // through the real CSS viewport; multiplying by the 1440×900 window
+      // here (as this did) put every click low by Chrome's toolbar height.
       const rect = e.currentTarget.getBoundingClientRect();
-      const x = ((e.clientX - rect.left) / rect.width) * VIEWPORT_W;
-      const y = ((e.clientY - rect.top) / rect.height) * VIEWPORT_H;
-      await act("click", { x: Math.round(x), y: Math.round(y) });
+      if (!rect.width || !rect.height) return;
+      setBusy(true);
+      try {
+        await browserTap(keyRef.current, (e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height);
+      } catch {
+        /* surfaced via the activity log / status */
+      } finally {
+        setBusy(false);
+      }
       setTimeout(() => setShotTs(Date.now()), 700);
     },
-    [act],
+    [],
   );
 
   const stop = useCallback(async () => {

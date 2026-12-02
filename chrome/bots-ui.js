@@ -287,6 +287,73 @@ export function openForwardDialog({ bots, sessionsForBot, defaultText, onSend })
 // name + member checkboxes (first checked = lead) + mode.
 // onCreate({name, members, mode}).
 
+// ── Share-a-login dialog ─────────────────────────────────────────────────
+//
+// Lists the cookie domains present in this browser, biggest first with the
+// current tab's host pinned to the top, and hands the chosen ones back.
+// Replaces the separate "Nexus Cookie Export" extension, whose only reason
+// for a nativeMessaging host was discovering the server port — something
+// port-capture.js already does.
+//
+// This moves real credentials, so the copy says plainly what it does and
+// nothing is pre-checked except the site the user is actually looking at.
+
+export function openShareLoginDialog({ domains, currentHost, onShare }) {
+  const o = overlay();
+  const panel = el("div", "nx-dlg");
+  panel.appendChild(el("div", "nx-dlg-title", "Share a login with Nexus"));
+  panel.appendChild(
+    el(
+      "div",
+      "nx-dlg-hint",
+      "Copies this browser's cookies for the chosen sites to Nexus, so a bot's " +
+        "own browser can act as you there. Only pick sites you want it signed in to."
+    )
+  );
+
+  const list = el("div", "nx-dlg-members");
+  const boxes = [];
+  if (!domains || domains.length === 0) {
+    list.appendChild(el("div", "nx-dlg-hint", "No cookies found in this browser."));
+  }
+  for (const d of domains || []) {
+    const lab = el("label", "nx-check");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = d.domain;
+    if (d.domain === currentHost) input.checked = true;
+    lab.appendChild(input);
+    lab.appendChild(el("span", "nx-dlg-domain", d.domain));
+    lab.appendChild(el("span", "nx-dlg-count", String(d.count)));
+    list.appendChild(lab);
+    boxes.push(input);
+  }
+  panel.appendChild(list);
+
+  const err = el("div", "nx-dlg-err");
+  err.hidden = true;
+  panel.appendChild(err);
+
+  const row = el("div", "nx-dlg-row");
+  const cancel = el("button", null, "Cancel");
+  cancel.onclick = () => o.close();
+  const share = el("button", "nx-primary", "Share");
+  share.onclick = () => {
+    const chosen = boxes.filter((b) => b.checked).map((b) => b.value);
+    if (chosen.length === 0) {
+      err.textContent = "Pick at least one site.";
+      err.hidden = false;
+      return;
+    }
+    o.close();
+    onShare(chosen);
+  };
+  row.appendChild(cancel);
+  row.appendChild(share);
+  panel.appendChild(row);
+  o.back.appendChild(panel);
+}
+
 export function openNewGroupDialog({ bots, onCreate }) {
   const o = overlay();
   const panel = el("div", "nx-dlg");

@@ -1308,6 +1308,26 @@ details.think[open] summary::before { transform: rotate(90deg); }
 .nx-check .bot-avatar { width: 16px; height: 16px; }
 .nx-check span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* Share-login rows: the domain takes the slack and truncates, the cookie
+   count stays legible on the right. The :last-child rule above targets the
+   count, so the domain needs its own truncation. */
+.nx-check .nx-dlg-domain {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+}
+
+.nx-check .nx-dlg-count {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--fg-faint);
+  font-variant-numeric: tabular-nums;
+}
+
 .nx-dlg-text {
   width: 100%;
   resize: vertical;

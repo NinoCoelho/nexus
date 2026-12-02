@@ -9,13 +9,17 @@
  * Clicking the backdrop cancels.
  */
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import "./Modal.css";
 
 interface BaseProps {
   title: string;
   message?: string;
+  /** Optional body rendered between the message and the action row — for
+   *  dialogs that need a small amount of UI (a pick list, a preview) without
+   *  becoming a bespoke modal. Keep it short; this is still a dialog. */
+  children?: ReactNode;
   onCancel: () => void;
 }
 
@@ -71,6 +75,7 @@ export default function Modal(props: ModalProps) {
       >
         <div className="modal-title">{props.title}</div>
         {props.message && <div className="modal-message">{props.message}</div>}
+        {props.children && <div className="modal-body">{props.children}</div>}
         {props.kind === "prompt" && (
           <input
             ref={inputRef}

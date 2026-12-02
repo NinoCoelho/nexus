@@ -1,4 +1,9 @@
-import { openPicker, openForwardDialog, openNewGroupDialog } from "./bots-ui.js";
+import {
+  openPicker,
+  openForwardDialog,
+  openNewGroupDialog,
+  openShareLoginDialog,
+} from "./bots-ui.js";
 
 let apiPort = 18989;
 
@@ -20,6 +25,7 @@ const els = {
   btnNew: document.getElementById("btnNew"),
   btnStop: document.getElementById("btnStop"),
   btnGrant: document.getElementById("btnGrant"),
+  btnShareLogin: document.getElementById("btnShareLogin"),
   btnGroup: document.getElementById("btnGroup"),
   groupBadge: document.getElementById("groupBadge"),
   btnSend: document.getElementById("btnSend"),
@@ -2269,13 +2275,129 @@ async function grantAccess() {
   }
 }
 
+// ── Share a login (cookie export) ────────────────────────────────────────
+//
+// Reads this browser's cookies and POSTs them to /cookies/import, where they
+// become a Netscape jar the managed browsers can inject per bot (see
+// browser/cookies.py). Needs the optional <all_urls> grant — chrome.cookies
+// only returns cookies for hosts the extension may access — so it asks for
+// that first rather than silently returning an empty list.
+
+/** Group this browser's cookies by registrable-ish host, biggest first. */
+async function collectCookieDomains() {
+  const all = await chrome.cookies.getAll({});
+  const byDomain = new Map();
+  for (const c of all) {
+    const d = c.domain.startsWith(".") ? c.domain.slice(1) : c.domain;
+    byDomain.set(d, (byDomain.get(d) || 0) + 1);
+  }
+  return [...byDomain.entries()]
+    .map(([domain, count]) => ({ domain, count }))
+    .sort((a, b) => b.count - a.count);
+}
+
+async function shareLogin() {
+  let granted = false;
+  try {
+    granted = await chrome.permissions.contains({ origins: ["<all_urls>"] });
+    if (!granted) {
+      granted = await chrome.permissions.request({ origins: ["<all_urls>"] });
+    }
+  } catch (err) {
+    status(`permission request failed: ${err.message}`);
+    return;
+  }
+  if (!granted) {
+    status("sharing a login needs access to the sites you pick");
+    return;
+  }
+
+  let domains;
+  try {
+    domains = await collectCookieDomains();
+  } catch (err) {
+    status(`could not read cookies: ${err.message}`);
+    return;
+  }
+
+  let currentHost = "";
+  try {
+    currentHost = new URL(state.url).hostname;
+  } catch (_) {}
+
+  openShareLoginDialog({
+    domains,
+    currentHost,
+    onShare: async (chosen) => {
+      status("sharing login…");
+      try {
+        const all = await chrome.cookies.getAll({});
+        const payload = {
+          domains: chosen.map((domain) => ({
+            domain,
+            // Both the bare and dot-prefixed forms belong to this site.
+            cookies: all
+              .filter((c) => c.domain === domain || c.domain === `.${domain}`)
+              .map((c) => ({
+                name: c.name,
+                value: c.value,
+                domain: c.domain,
+                path: c.path || "/",
+                secure: c.secure,
+                httpOnly: c.httpOnly,
+                expirationDate: c.expirationDate || 0,
+              })),
+          })),
+        };
+        const res = await fetch(`${apiBase()}/cookies/import`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        status(
+          `shared ${data.imported} cookies for ${(data.domains || []).length} site(s) — ` +
+            "pick them up from a bot's Browser tab"
+        );
+      } catch (err) {
+        status(`sharing failed: ${err.message}`);
+      }
+    },
+  });
+}
+
+/** Theme names tokens.css actually defines — anything else is ignored so a
+ *  stale storage value can't leave the panel with no palette at all. */
+const THEMES = new Set(["mermaidcore", "neutrals", "neon", "biophilic"]);
+
+/**
+ * Match the app's appearance. `data-theme` picks the palette and
+ * `--brightness` interpolates dark (0) ↔ light (1) — the same contract as
+ * ui/src/tokens.css. Values come from the app's localStorage via
+ * port-capture.js; `undefined` means "leave this one alone", so a change to
+ * only one of the two keys doesn't reset the other.
+ */
+function applyTheme(theme, dark) {
+  const root = document.documentElement;
+  if (typeof theme === "string" && THEMES.has(theme)) {
+    root.setAttribute("data-theme", theme);
+  }
+  if (typeof dark === "boolean") {
+    root.style.setProperty("--brightness", dark ? "0" : "1");
+  }
+}
+
 async function init() {
   const win = await chrome.windows.getCurrent();
   state.windowId = win.id;
   try {
-    const data = await chrome.storage.local.get(["nexusPort", "nexusModel"]);
+    const data = await chrome.storage.local.get([
+      "nexusPort", "nexusModel", "nexusTheme", "nexusDark",
+    ]);
     apiPort = Number(data.nexusPort) || 18989;
     state.modelId = typeof data.nexusModel === "string" ? data.nexusModel : "";
+    applyTheme(data.nexusTheme, data.nexusDark);
   } catch (_) {}
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "local" && changes.nexusPort) {
@@ -2284,6 +2406,14 @@ async function init() {
       // A different server exposes different models — refresh the list
       // (refreshRouting also drops a choice the new server doesn't know).
       refreshRouting();
+    }
+    // Follow the app's theme live (captured by port-capture.js on any
+    // Nexus-served page), so switching theme in the app reaches open panels.
+    if (area === "local" && (changes.nexusTheme || changes.nexusDark)) {
+      applyTheme(
+        changes.nexusTheme ? changes.nexusTheme.newValue : undefined,
+        changes.nexusDark ? changes.nexusDark.newValue : undefined,
+      );
     }
     // Keep panels in sync when the choice is made from another panel.
     if (area === "local" && changes.nexusModel) {
@@ -2322,6 +2452,7 @@ async function init() {
   els.btnNew.addEventListener("click", () => newChatWith(state.projectId));
   els.btnStop.addEventListener("click", stopTurn);
   els.btnGrant.addEventListener("click", grantAccess);
+  els.btnShareLogin.addEventListener("click", shareLogin);
   els.btnGroup.addEventListener("click", addToGroup);
   els.btnForward.addEventListener("click", openForward);
   els.botChip.addEventListener("click", openBotPicker);

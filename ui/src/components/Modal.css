@@ -36,6 +36,13 @@
   white-space: pre-wrap;
 }
 
+/* Optional dialog body (pick lists, previews) — see Modal's `children`. */
+.modal-body {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
 .modal-input {
   width: 100%;
   padding: 8px 10px;
