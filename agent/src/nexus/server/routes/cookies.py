@@ -3,6 +3,11 @@
 Stores cookies in Netscape HTTP Cookie File format at
 ``~/.nexus/cookies/<domain>.cookies.txt`` — the same format and
 directory already read by Loom's ``FilesystemCookieStore``.
+
+Two consumers read what this writes: the web-scrape tool (via loom's
+``FilesystemCookieStore``, only when ``[scrape].enabled``) and
+``browser.cookies``, which injects a jar into a bot's managed Chrome so the
+bot can reuse a login the user already has.
 """
 
 from __future__ import annotations
@@ -13,9 +18,20 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel
 
+from ... import home
+from ...browser.cookies import cookie_file, parse_netscape
+
 router = APIRouter()
 
-COOKIE_DIR = Path.home() / ".nexus" / "cookies"
+
+def _cookie_dir() -> Path:
+    """Resolved per call, not at import.
+
+    ``home.cookies_dir()`` honours the multi-user subtree and the test
+    override; the module-level ``Path.home()`` constant this replaces froze
+    one directory at import time, so every user shared one jar.
+    """
+    return home.cookies_dir()
 
 
 class CookieEntry(BaseModel):
@@ -37,15 +53,9 @@ class ImportRequest(BaseModel):
     domains: list[DomainCookies]
 
 
-def _domain_filename(domain: str) -> str:
-    d = domain.lstrip(".")
-    return f"{d}.cookies.txt"
-
-
 def _write_netscape(domain: str, cookies: list[CookieEntry]) -> int:
-    COOKIE_DIR.mkdir(parents=True, exist_ok=True)
-    fname = _domain_filename(domain)
-    path = COOKIE_DIR / fname
+    _cookie_dir().mkdir(parents=True, exist_ok=True)
+    path = cookie_file(domain)
     lines: list[str] = ["# Netscape HTTP Cookie File", ""]
     for c in cookies:
         domain_val = c.domain
@@ -75,21 +85,23 @@ async def import_cookies(body: ImportRequest) -> dict[str, Any]:
 
 @router.get("/cookies")
 async def list_cookies() -> list[dict[str, Any]]:
-    if not COOKIE_DIR.exists():
+    cookie_dir = _cookie_dir()
+    if not cookie_dir.exists():
         return []
     results: list[dict[str, Any]] = []
-    for f in sorted(COOKIE_DIR.glob("*.cookies.txt")):
+    for f in sorted(cookie_dir.glob("*.cookies.txt")):
         domain = f.stem.rsplit(".cookies", 1)[0]
-        lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
-        line_count = sum(1 for line in lines if line and not line.startswith("#"))
-        results.append({"domain": domain, "count": line_count, "file": str(f)})
+        # Count through the real parser: an HttpOnly cookie's line starts with
+        # "#HttpOnly_", so a "skip lines beginning with #" count silently
+        # undercounts exactly the session cookies that make a login work.
+        cookies = parse_netscape(f.read_text(encoding="utf-8", errors="replace"))
+        results.append({"domain": domain, "count": len(cookies), "file": str(f)})
     return results
 
 
 @router.delete("/cookies/{domain:path}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_cookies(domain: str) -> None:
-    fname = _domain_filename(domain)
-    path = COOKIE_DIR / fname
+    path = cookie_file(domain)
     if not path.exists():
         raise HTTPException(status_code=404, detail=f"No cookies for {domain}")
     path.unlink()

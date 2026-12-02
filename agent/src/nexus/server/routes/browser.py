@@ -7,6 +7,7 @@
 ``GET  /browser/screenshot?key=``      → live PNG (captures fresh)
 ``GET  /browser/stream?key=``          → SSE live view (screencast frames)
 ``POST /browser/stop``                 → kill one instance's Chrome
+``POST /browser/cookies``              → inject exported logins into a profile
 
 When ``[browser] enabled = false`` the manager is never wired onto
 ``app.state``, so every route here 404s (matches the tool being absent
@@ -62,6 +63,12 @@ class BrowserActionBody(BaseModel):
 
 class BrowserStopBody(BaseModel):
     key: str = "main"
+
+
+class BrowserCookiesBody(BaseModel):
+    key: str = "main"
+    # Exported cookie-jar domains to inject (see GET /cookies for the list).
+    domains: list[str] = []
 
 
 def _check_action(action: str) -> None:
@@ -192,3 +199,28 @@ async def browser_stop(request: Request, body: BrowserStopBody) -> dict[str, Any
     # Killing a bot's browser is a control action — same remote gate.
     _require_remote_control(request, "click")
     return await _manager(request).stop(body.key)
+
+
+@router.post("/browser/cookies")
+async def browser_load_cookies(
+    request: Request, body: BrowserCookiesBody
+) -> dict[str, Any]:
+    """Share exported logins with one context's managed Chrome.
+
+    No ``ask_user`` prompt here on purpose: this route *is* the user acting —
+    they picked the sites in the UI, which confirms before calling. The HITL
+    confirm lives on the agent-initiated path (the ``browser`` tool's
+    ``load_cookies`` action), where consent is not implied. Remote callers
+    still pass ``_require_remote_control``, so credentials cannot be moved
+    into a profile from off-box without the explicit opt-in.
+    """
+    _require_remote_control(request, "load_cookies")
+    if not body.domains:
+        raise HTTPException(status_code=422, detail="domains must not be empty")
+    try:
+        result = await _manager(request).act(
+            body.key, "load_cookies", {"domains": body.domains}
+        )
+    except BrowserError as exc:
+        return {"ok": False, "error": str(exc), "key": body.key}
+    return {"ok": True, "key": body.key, **result}

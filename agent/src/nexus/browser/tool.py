@@ -57,6 +57,10 @@ BROWSER_TOOL = ToolSpec(
         "'element_screenshot' (PNG of a single "
         "element region via clip, returns the path), 'list_tabs' (all page "
         "targets), 'switch_tab' (re-point the WS session at another targetId), "
+        "'load_cookies' (reuse a login the user exported from their own "
+        "Chrome: pass domains=[host]; the user confirms, then the cookies are "
+        "injected into THIS context's profile and persist there — use it when "
+        "a page shows you logged out, instead of asking for a password), "
         "'extract' (read the page and answer a question with a fast model — "
         "ONLY the answer returns, the page never enters context; the cheap "
         "alternative to read when you need one fact). "
@@ -180,6 +184,14 @@ BROWSER_TOOL = ToolSpec(
                 "type": "string",
                 "description": "save_flow/replay: the flow name (flows lists saved ones).",
             },
+            "domains": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": (
+                    "load_cookies: exported cookie-jar domains to inject "
+                    "(e.g. [\"github.com\"]). Asks the user to confirm first."
+                ),
+            },
         },
         "required": ["action"],
     },
@@ -189,9 +201,17 @@ BROWSER_TOOL = ToolSpec(
 class BrowserHandler:
     """Resolve the context key from the current session, then act."""
 
-    def __init__(self, manager: BrowserManager, session_store: Any | None = None) -> None:
+    def __init__(
+        self,
+        manager: BrowserManager,
+        session_store: Any | None = None,
+        ask_user: Any | None = None,
+    ) -> None:
         self._manager = manager
         self._sessions = session_store
+        # Used only to confirm load_cookies — moving the user's logins into a
+        # browser profile is the one action here they must agree to explicitly.
+        self._ask_user = ask_user
         # Per-context recent successful steps — raw material for
         # save_flow/replay on the CDP surface.
         self._recent_steps: dict[str, list[dict]] = {}
@@ -283,6 +303,77 @@ class BrowserHandler:
             ensure_ascii=False,
         )
 
+    async def _cookie_consent(self, args: dict, key: str) -> str | None:
+        """Confirm before copying the user's logins into a bot's profile.
+
+        Returns a JSON error string when the call must be blocked, or None
+        when it may proceed. Mirrors ``site_credentials``' delete confirm:
+        the agent asking for someone's session cookies is not implied consent,
+        and YOLO mode auto-answers for users who opted into that.
+
+        No handler wired (e.g. a background turn with no one to ask) means
+        refuse, not proceed — fail closed, the same way ``_extension_gate``
+        defaults to "refuse" when config can't be read.
+        """
+        domains = args.get("domains")
+        if isinstance(domains, str):
+            domains = [domains]
+        listed = ", ".join(str(d) for d in (domains or [])) or "(none given)"
+        label = "the main browser" if key == self._manager.main_key() else f"this bot ({key})"
+
+        if self._ask_user is None:
+            return json.dumps(
+                {
+                    "ok": False,
+                    "error": (
+                        "load_cookies needs the user's confirmation and there is "
+                        "no one to ask on this turn. Tell the user they can share "
+                        "the login themselves from the bot's Browser tab."
+                    ),
+                    "gate": "cookie_consent",
+                },
+                ensure_ascii=False,
+            )
+        try:
+            result = await self._ask_user.invoke(
+                {
+                    "prompt": (
+                        f"Share your saved browser logins for {listed} with "
+                        f"{label}? The cookies are copied into that browser "
+                        "profile, so it can act as you on those sites."
+                    ),
+                    "kind": "confirm",
+                }
+            )
+        except Exception as exc:  # noqa: BLE001 — a broken prompt must not grant consent
+            return json.dumps(
+                {
+                    "ok": False,
+                    "error": f"could not ask for confirmation: {exc}",
+                    "gate": "cookie_consent",
+                },
+                ensure_ascii=False,
+            )
+        if not getattr(result, "ok", False) or getattr(result, "timed_out", False):
+            return json.dumps(
+                {
+                    "ok": False,
+                    "error": "cookie sharing cancelled (no answer)",
+                    "gate": "cookie_consent",
+                },
+                ensure_ascii=False,
+            )
+        if getattr(result, "answer", None) not in (True, "true", "True", "yes", "Yes"):
+            return json.dumps(
+                {
+                    "ok": False,
+                    "error": "cookie sharing declined by the user",
+                    "gate": "cookie_consent",
+                },
+                ensure_ascii=False,
+            )
+        return None
+
     def context_key(self) -> str:
         session_id = CURRENT_SESSION_ID.get()
         if session_id and self._sessions is not None:
@@ -320,6 +411,10 @@ class BrowserHandler:
         if denied is not None:
             return denied
         key = self.context_key()
+        if action == "load_cookies":
+            denied = await self._cookie_consent(args, key)
+            if denied is not None:
+                return denied
         self._maybe_distill(key)
         try:
             result = await self._manager.act(key, action, args)

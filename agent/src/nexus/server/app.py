@@ -433,7 +433,14 @@ def create_app(
 
         browser_manager.event_sink = _browser_event_sink
         set_manager(browser_manager)
-        agent._browser_handler = BrowserHandler(manager=browser_manager, session_store=sessions)
+        # ask_user is passed for one action: load_cookies confirms before
+        # copying the user's logins into a browser profile (same discipline as
+        # site_credentials). Without it that action fails closed.
+        agent._browser_handler = BrowserHandler(
+            manager=browser_manager,
+            session_store=sessions,
+            ask_user=ask_user_handler,
+        )
 
         # Sub-LLM page extraction (browser/page "extract" action): wire the
         # fast-model callable the same way voice_ack does — compact_model

@@ -1131,6 +1131,42 @@ class BrowserInstance:
             raise BrowserError("switch_tab requires targetId")
         return await self._switch_target(target_id)
 
+    async def _act_load_cookies(self, args: dict[str, Any]) -> dict[str, Any]:
+        """Inject exported cookies for *domains* into this profile.
+
+        ``Storage.setCookies`` is browser-scoped, so it needs no
+        ``Network.enable`` and the write lands in this context's own
+        ``--user-data-dir`` — the login persists across restarts and never
+        reaches another bot's profile.
+        """
+        from . import cookies as cookie_jar
+
+        domains = args.get("domains")
+        if isinstance(domains, str):
+            domains = [domains]
+        if not domains or not isinstance(domains, list):
+            raise BrowserError(
+                "load_cookies requires domains: a list of exported cookie domains"
+            )
+        wanted = [str(d).strip() for d in domains if str(d).strip()]
+        if not wanted:
+            raise BrowserError("load_cookies requires at least one domain")
+
+        jar, missing = cookie_jar.load_domains(wanted)
+        if not jar:
+            raise BrowserError(
+                "no exported cookies for "
+                + ", ".join(missing or wanted)
+                + " — export them from the Nexus Chrome extension first"
+            )
+        await self._send("Storage.setCookies", {"cookies": jar})
+        return {
+            "ok": True,
+            "loaded": len(jar),
+            "domains": [d for d in wanted if d not in missing],
+            "missing": missing,
+        }
+
 
 ACTIONS = (
     "navigate",
@@ -1160,6 +1196,9 @@ ACTIONS = (
     # Multi-target CDP (parity with the extension's tab/tabGroups).
     "list_tabs",
     "switch_tab",
+    # Credential reuse: inject an exported cookie jar into this profile.
+    # State-changing (see CONTROL_ACTIONS) — it writes the profile's cookie DB.
+    "load_cookies",
 )
 
 # Read-only perception actions whose result is diffed against a pre-action
@@ -1275,8 +1314,11 @@ def aggregate_nbie_events(
 # [browser].remote_control. Read-only actions (read/dom_text/info/screenshot/
 # wait_for + all *_element/viewport/page_signature/interactive_map) stay open
 # to any authenticated client — watching is not driving.
+# ``load_cookies`` is here because it moves credentials into a browser
+# profile — the most sensitive write in this module, so it must never be
+# reachable from a non-loopback client without the explicit opt-in.
 CONTROL_ACTIONS = frozenset(
-    {"navigate", "click", "tap", "type", "key", "scroll", "js"}
+    {"navigate", "click", "tap", "type", "key", "scroll", "js", "load_cookies"}
 )
 
 # Input.dispatchKeyEvent descriptors for _act_key. vk = windowsVirtualKeyCode.

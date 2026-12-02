@@ -119,6 +119,17 @@ def workflow_runs_db() -> Path:
     return _base() / "workflow_runs.sqlite"
 
 
+def cookies_dir() -> Path:
+    """Netscape cookie jars exported from the user's real browser.
+
+    One file per domain (``<domain>.cookies.txt``). Written by
+    ``POST /cookies/import``, read by loom's ``FilesystemCookieStore`` (the
+    web-scrape tool) and by ``browser.cookies`` when sharing a login with a
+    bot's managed Chrome.
+    """
+    return _base() / "cookies"
+
+
 def shared_vault_root() -> Path:
     p = _ROOT / "shared" / "vault"
     p.mkdir(parents=True, exist_ok=True)
