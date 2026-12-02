@@ -48,11 +48,60 @@
   --bg-subtle:      var(--bg-hover);
   --surface-inset:  var(--bg-inset);
   --hover-bg:       var(--bg-hover);
+  /* --bg-alt had EIGHT uses in Sidebar.css with no fallback, so each one was
+     an invalid declaration the browser dropped: the sidebar's bot rows, nav
+     items and session rows had no hover feedback at all. --hover is the same
+     name used with a hardcoded grey fallback, which worked but ignored the
+     theme. Both now resolve to the real hover surface. */
+  --bg-alt:         var(--bg-hover);
+  --hover:          var(--bg-hover);
   --input-bg:       var(--bg-inset);
   --code-bg:        var(--bg-inset);
   --border-faint:   var(--border-soft);
   --muted:          var(--fg-dim);
   --btn-disabled:   var(--fg-faint);
+
+  /* ── Naming-drift aliases ──────────────────────────────────────────────
+     Several component stylesheets were authored against a different naming
+     scheme (--text*, --bg-primary/secondary, --good/--warning, --surface*).
+     Audited across all 81 component stylesheets:
+
+       24 declarations used these names with NO fallback. An unresolved
+       var() makes the whole declaration invalid, so the browser dropped
+       them — that is literally invisible text (`color: var(--text)` x5,
+       `var(--text-muted)` x11) and missing surfaces, not a subtle tint.
+
+       48 more used them WITH a hardcoded fallback. Those rendered, but the
+       fallback is a fixed colour, so they ignored both the active theme and
+       light mode — the drift this file's --brightness system exists to avoid.
+
+     Aliasing is the fix rather than renaming 72 call sites: CSS variables
+     resolve by reference, so one entry here corrects every consumer in all
+     four themes at once. New code should use the canonical names above.
+     (--sidebar-width and --cal-cols are deliberately absent: those are
+     layout values set inline from JS with correct fallbacks.) */
+  --text:           var(--fg);
+  --text-primary:   var(--fg);
+  --text-secondary: var(--fg-dim);
+  --text-muted:     var(--fg-dim);
+  --fg-main:        var(--fg);
+  --fg-muted:       var(--fg-dim);
+  --fg-soft:        var(--fg-faint);
+  --bg-primary:     var(--bg);
+  --bg-deep:        var(--bg);
+  --bg-secondary:   var(--bg-panel);
+  --bg-tertiary:    var(--bg-hover);
+  --bg-elev:        var(--bg-panel);
+  --bg-raised:      var(--bg-panel);
+  --bg-surface:     var(--bg-panel);
+  --surface:        var(--bg-panel);
+  --surface-2:      var(--bg-hover);
+  --color-border:   var(--border);
+  --good:           var(--ok);
+  --warning:        var(--warn);
+  --accent-danger:  var(--bad);
+  --accent-red:     var(--bad);
+  --accent-strong:  var(--accent);
 
   /* Translucent accent surfaces (used for active tabs, hover halos, soft
      selection backgrounds).  color-mix keeps them theme-aware. */

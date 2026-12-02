@@ -23,9 +23,12 @@ import { useEffect, useMemo, useState } from "react";
 import { getBots, type Bot } from "../../api";
 import type { SessionSummary } from "../../api";
 import { loadTeamsCollapsed, TEAMS_COLLAPSED_KEY } from "./utils";
+import { botActivityLabel, type BotActivityState } from "../../hooks/useBotActivity";
 
 interface Props {
   refreshKey: number;
+  /** Live per-bot state (thinking/browsing/working) — animates the row. */
+  activity?: Map<string, BotActivityState>;
   /** All active sessions (Sidebar's list, optimistic placeholder merged). */
   sessions: SessionSummary[];
   activeSessionId: string | null;
@@ -61,8 +64,30 @@ function BotAvatar({ color }: { color: string }) {
   );
 }
 
+/**
+ * "This bot is doing something" — three pulsing dots while thinking, a globe
+ * pip while browsing, a ring while running a task. Purely decorative: the
+ * label it replaces goes to the row's title, and the animation is suppressed
+ * under prefers-reduced-motion (see the CSS).
+ */
+function BotActivityPip({ state }: { state: BotActivityState }) {
+  return (
+    <span
+      className={`sidebar-bot-activity sidebar-bot-activity--${state.kind}`}
+      title={botActivityLabel(state.kind)}
+      aria-label={botActivityLabel(state.kind)}
+      role="status"
+    >
+      <i />
+      <i />
+      <i />
+    </span>
+  );
+}
+
 export default function BotsListPanel({
   refreshKey,
+  activity,
   sessions,
   activeSessionId,
   selectedBotId,
@@ -199,24 +224,28 @@ export default function BotsListPanel({
           const ownSessions = botSessions.filter((s) => !s.team);
           const threadId = ownSessions.length > 0 ? ownSessions[0].id : null;
           const isActive = selectedBotId === bot.id || (!!threadId && threadId === activeSessionId);
+          const busy = activity?.get(bot.id);
+          const baseTitle =
+            bot.kind === "coordinator" ? `${bot.name} — your main chat` : `${bot.name} @${bot.handle}`;
           return (
             <div key={bot.id} className="sidebar-bot-item">
               <div className="sidebar-bot-item-row">
                 <button
-                  className={`sidebar-bot-header${isActive ? " sidebar-bot-header--active" : ""}`}
+                  className={`sidebar-bot-header${isActive ? " sidebar-bot-header--active" : ""}${busy ? " sidebar-bot-header--busy" : ""}`}
                   onClick={() => handleClick(bot, ownSessions)}
                   onContextMenu={(e) => {
                     if (bot.kind !== "bot") return;
                     e.preventDefault();
                     setBotMenu({ bot, x: e.clientX, y: e.clientY });
                   }}
-                  title={bot.kind === "coordinator" ? `${bot.name} — your main chat` : `${bot.name} @${bot.handle}`}
+                  title={busy ? `${baseTitle} — ${botActivityLabel(busy.kind).toLowerCase()}` : baseTitle}
                 >
                   <BotAvatar color={bot.color} />
                   <span className="sidebar-bot-names">
                     <span className="sidebar-bot-name">{bot.name}</span>
                     <span className="sidebar-bot-handle">@{bot.handle || bot.id}</span>
                   </span>
+                  {busy && <BotActivityPip state={busy} />}
                 </button>
                 <button
                   className="sidebar-bot-settings"

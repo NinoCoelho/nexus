@@ -624,6 +624,57 @@
   background: var(--bg-hover);
 }
 
+/* ── "Bot in action" indicator ──────────────────────────────────────────
+   Three dots that pulse while a bot is working. Driven by useBotActivity
+   (turn_started/turn_settled + browser_event + job_started), so it lights up
+   for turns the user did not start — a Telegram message, a scheduled run, a
+   coordinator dispatch.
+
+   Colour carries the kind: accent = thinking, ok = browsing, warn = running a
+   task. Tokens only, so it tracks all four themes and both brightness ends. */
+.sidebar-bot-activity {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding-left: 4px;
+  flex-shrink: 0;
+}
+
+.sidebar-bot-activity i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: nx-bot-pulse 1.2s ease-in-out infinite;
+}
+
+.sidebar-bot-activity i:nth-child(2) { animation-delay: 0.15s; }
+.sidebar-bot-activity i:nth-child(3) { animation-delay: 0.3s; }
+
+.sidebar-bot-activity--browsing i { background: var(--ok); }
+.sidebar-bot-activity--working i { background: var(--warn); }
+
+@keyframes nx-bot-pulse {
+  0%, 100% { opacity: 0.25; transform: translateY(0); }
+  50%      { opacity: 1;    transform: translateY(-2px); }
+}
+
+/* A faint accent wash so a busy bot reads as busy at a glance, without
+   competing with the --active selection background. */
+.sidebar-bot-header--busy:not(.sidebar-bot-header--active) {
+  background: var(--accent-bg);
+}
+
+/* Motion is decorative: the state is also in the row's title/aria-label, so
+   holding the dots still loses nothing. */
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-bot-activity i {
+    animation: none;
+    opacity: 0.9;
+  }
+}
+
 .sidebar-bot-chevron-spacer {
   display: inline-block;
   width: 10px;

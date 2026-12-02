@@ -26,6 +26,7 @@ import { checkUpdate as apiCheckUpdate, type UpdateCheckResult } from "../../api
 import VaultTreePanel from "../VaultTreePanel";
 import WorkflowListPanel from "../WorkflowListPanel";
 import BotsListPanel from "./BotsListPanel";
+import type { BotActivityState } from "../../hooks/useBotActivity";
 import KanbanListPanel from "./KanbanListPanel";
 import CalendarListPanel from "./CalendarListPanel";
 import AppsListPanel from "./AppsListPanel";
@@ -77,6 +78,8 @@ interface Props {
   botsSelectedId?: string | null;
   /** Opens a bot's workspace in the Bots view. */
   onOpenBot?: (id: string) => void;
+  /** Live per-bot activity (thinking/browsing/working) from useBotActivity. */
+  botActivity?: Map<string, BotActivityState>;
   /** Selected app folder in the Apps view (shared with AppsPane). */
   appSelectedFolder?: string | null;
   onAppSelectFolder?: (folder: string | null) => void;
@@ -101,6 +104,7 @@ function Sidebar({
   onCollapsedChange,
   botsSelectedId = null,
   onOpenBot,
+  botActivity,
   appSelectedFolder = null,
   onAppSelectFolder,
   kanbanSelectedPath = null,
@@ -300,6 +304,7 @@ function Sidebar({
       {!collapsed && onOpenBot && (
         <BotsListPanel
           refreshKey={sessionsRevision}
+          activity={botActivity}
           sessions={displaySessions}
           activeSessionId={activeSessionId}
           selectedBotId={view === "bots" ? botsSelectedId : null}

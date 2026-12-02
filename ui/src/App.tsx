@@ -55,6 +55,7 @@ import BrowserIndicator from "./components/BrowserIndicator";
 import GlobalSpinner from "./components/GlobalSpinner";
 import { useShortcuts } from "./hooks/useShortcuts";
 import { useRunningJobs } from "./hooks/useRunningJobs";
+import { useBotActivity } from "./hooks/useBotActivity";
 import { useActiveDownloads } from "./hooks/useActiveDownloads";
 import { useSessionUsage } from "./hooks/useSessionUsage";
 import ShortcutsModal from "./components/ShortcutsModal";
@@ -509,6 +510,9 @@ export default function App() {
 
   const { jobs: runningJobs, killJob } = useRunningJobs();
   const { downloads: activeDownloads, cancel: cancelDownload } = useActiveDownloads();
+  // Live per-bot state for the sidebar rows and bot cards. One global SSE
+  // subscription shared by every surface that shows "this bot is working".
+  const { activity: botActivity } = useBotActivity();
 
   const handleGoToJob = useCallback((sessionId: string | null, type: string) => {
     if (type === "dream") { setView("dream"); return; }
@@ -778,6 +782,7 @@ export default function App() {
         onCollapsedChange={setSidebarCollapsed}
          botsSelectedId={botsSelectedId}
          onOpenBot={handleOpenBot}
+         botActivity={botActivity}
         appSelectedFolder={appsSelectedFolder}
         onAppSelectFolder={setAppsSelectedFolder}
         kanbanSelectedPath={kanbanSelectedPath}
@@ -803,6 +808,7 @@ export default function App() {
                   sessionId={activeSession}
                   onCompact={handleCompact}
                   compacting={activeState.thinking}
+                  onOpenSettings={handleOpenSettings}
                 />
               : null
           }
