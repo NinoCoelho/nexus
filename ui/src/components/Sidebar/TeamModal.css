@@ -49,11 +49,11 @@
 }
 
 .team-member:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .team-member--on {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .team-member-dot {

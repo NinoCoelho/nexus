@@ -87,7 +87,7 @@
   min-height: 110px;
   resize: vertical;
   padding: 0.7rem;
-  background: var(--bg-input);
+  background: var(--bg-inset);
   color: var(--fg);
   border: 1px solid var(--border);
   border-radius: 6px;
@@ -204,7 +204,7 @@
 
 .skill-wizard-candidate {
   border: 1px solid var(--border);
-  background: var(--bg-elevated);
+  background: var(--bg-panel);
   border-radius: 8px;
   padding: 0.8rem 0.9rem;
   display: flex;
@@ -338,7 +338,7 @@
   padding: 0.7rem 0.85rem;
   border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--bg-elevated);
+  background: var(--bg-panel);
 }
 
 .skill-wizard-key-row-ready {

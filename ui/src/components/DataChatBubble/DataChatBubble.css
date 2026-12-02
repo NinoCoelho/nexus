@@ -41,7 +41,7 @@
   display: flex;
   flex-direction: column;
   background: var(--bg-panel);
-  border: 1px solid var(--bg-soft);
+  border: 1px solid var(--bg-panel);
   border-radius: 12px;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
   overflow: hidden;
@@ -78,8 +78,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px;
-  background: var(--bg-soft);
-  border-bottom: 1px solid var(--bg-soft);
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--bg-panel);
 }
 
 .data-bubble-title {
@@ -170,7 +170,7 @@
 }
 .data-bubble-msg--assistant {
   align-self: flex-start;
-  background: var(--bg-soft);
+  background: var(--bg-panel);
   color: var(--fg);
 }
 .data-bubble-msg--thinking {
@@ -217,7 +217,7 @@
 }
 .data-bubble-msg--assistant th,
 .data-bubble-msg--assistant td {
-  border: 1px solid var(--bg-soft);
+  border: 1px solid var(--bg-panel);
   padding: 3px 6px;
   text-align: left;
 }
@@ -239,7 +239,7 @@
 
 .data-bubble-error {
   font-size: 12px;
-  color: var(--danger);
+  color: var(--bad);
   background: rgba(211, 51, 51, 0.08);
   padding: 6px 10px;
   border-radius: 8px;
@@ -250,14 +250,14 @@
   align-items: stretch;
   gap: 6px;
   padding: 8px;
-  border-top: 1px solid var(--bg-soft);
+  border-top: 1px solid var(--bg-panel);
   background: var(--bg-panel);
 }
 
 .data-bubble-input {
   flex: 1;
   padding: 7px 10px;
-  border: 1px solid var(--bg-soft);
+  border: 1px solid var(--bg-panel);
   border-radius: 8px;
   background: var(--bg-panel);
   color: var(--fg);
@@ -280,7 +280,7 @@
   font-weight: 600;
 }
 .data-bubble-send:disabled {
-  background: var(--bg-soft);
+  background: var(--bg-panel);
   color: var(--fg-faint);
   cursor: default;
 }

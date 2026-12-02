@@ -184,7 +184,7 @@ export default function WorkflowView({
           ←
         </button>
         <h2>{wf.title}</h2>
-        {saving && <span style={{ fontSize: 11, color: "var(--text-muted)" }}>Saving…</span>}
+        {saving && <span style={{ fontSize: 11, color: "var(--fg-dim)" }}>Saving…</span>}
         <div className="wf-toggle-row">
           <button
             className={`wf-toggle-switch${wf.enabled ? " on" : ""}`}

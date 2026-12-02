@@ -52,8 +52,8 @@
 
 /* ── Kind accent colors ───────────────────────────────────────────────────────── */
 
-.toast-card--success { border-left-color: var(--sage); }
-.toast-card--success .toast-icon { color: var(--sage); }
+.toast-card--success { border-left-color: var(--ok); }
+.toast-card--success .toast-icon { color: var(--ok); }
 
 .toast-card--error   { border-left-color: var(--bad); }
 .toast-card--error   .toast-icon { color: var(--bad); }

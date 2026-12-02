@@ -40,7 +40,7 @@
 }
 
 .appearance-language-btn:hover {
-  background: var(--bg-elev);
+  background: var(--bg-panel);
 }
 
 .appearance-language-btn.active {

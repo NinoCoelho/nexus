@@ -133,12 +133,12 @@ export default function MonitorTab({
         </div>
         <div className="wf-monitor-list">
           {loading && (
-            <div className="wf-exec-item" style={{ justifyContent: "center", color: "var(--text-muted)" }}>
+            <div className="wf-exec-item" style={{ justifyContent: "center", color: "var(--fg-dim)" }}>
               Loading...
             </div>
           )}
           {!loading && runs.length === 0 && (
-            <div className="wf-exec-item" style={{ justifyContent: "center", color: "var(--text-muted)" }}>
+            <div className="wf-exec-item" style={{ justifyContent: "center", color: "var(--fg-dim)" }}>
               No executions yet
             </div>
           )}

@@ -104,7 +104,7 @@ export default function TunnelLoginScreen({ onSuccess }: Props) {
             padding: "14px 16px",
             borderRadius: 8,
             border: "1px solid var(--border)",
-            background: "var(--input-bg)",
+            background: "var(--bg-inset)",
             color: "inherit",
             fontFamily: "ui-monospace, monospace",
           }}
@@ -130,7 +130,7 @@ export default function TunnelLoginScreen({ onSuccess }: Props) {
             padding: "12px 16px",
             borderRadius: 8,
             border: "none",
-            background: busy ? "var(--btn-disabled)" : "var(--accent)",
+            background: busy ? "var(--fg-faint)" : "var(--accent)",
             color: "white",
             fontSize: 15,
             cursor: busy ? "default" : "pointer",

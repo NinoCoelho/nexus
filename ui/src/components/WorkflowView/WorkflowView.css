@@ -12,7 +12,7 @@
   justify-content: center;
   height: 100%;
   gap: 12px;
-  color: var(--text-muted);
+  color: var(--fg-dim);
 }
 
 .workflow-empty-icon {
@@ -81,7 +81,7 @@
 
 .wf-toggle-label {
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--fg-dim);
   user-select: none;
 }
 
@@ -123,7 +123,7 @@
 
 .wf-list-card-header .meta {
   font-size: 11px;
-  color: var(--text-muted);
+  color: var(--fg-dim);
 }
 
 .wf-btn-primary {
@@ -144,7 +144,7 @@
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--bg);
-  color: var(--text);
+  color: var(--fg);
   font-size: 12px;
   cursor: pointer;
 }

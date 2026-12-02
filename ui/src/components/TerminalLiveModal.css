@@ -75,8 +75,8 @@
 }
 
 .tlm-badge--done {
-  color: var(--sage);
-  background: color-mix(in srgb, var(--sage) 12%, transparent);
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
 }
 
 .tlm-spacer {

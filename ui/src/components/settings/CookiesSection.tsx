@@ -139,7 +139,7 @@ export default function CookiesSection() {
                 style={{
                   userSelect: "all",
                   padding: "1px 4px",
-                  background: "var(--code-bg, var(--bg-inset))",
+                  background: "var(--bg-inset, var(--bg-inset))",
                   borderRadius: 3,
                 }}
               >
@@ -154,7 +154,7 @@ export default function CookiesSection() {
                 style={{
                   userSelect: "all",
                   padding: "1px 4px",
-                  background: "var(--code-bg, var(--bg-inset))",
+                  background: "var(--bg-inset, var(--bg-inset))",
                   borderRadius: 3,
                 }}
               >
@@ -166,7 +166,7 @@ export default function CookiesSection() {
                 style={{
                   userSelect: "all",
                   padding: "1px 4px",
-                  background: "var(--code-bg, var(--bg-inset))",
+                  background: "var(--bg-inset, var(--bg-inset))",
                   borderRadius: 3,
                 }}
               >

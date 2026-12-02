@@ -173,7 +173,7 @@ export default function ProjectEditModal({ open, projectId, onClose, onSaved }: 
                 <button
                   key={c || "none"}
                   className={`project-color-swatch${color === c ? " project-color-swatch--active" : ""}`}
-                  style={c ? { background: c } : { background: "var(--bg-alt)", border: "1px dashed var(--border)" }}
+                  style={c ? { background: c } : { background: "var(--bg-hover)", border: "1px dashed var(--border)" }}
                   onClick={() => setColor(c)}
                   title={c || "None"}
                 />

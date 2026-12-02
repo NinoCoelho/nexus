@@ -589,7 +589,7 @@
 }
 
 .admin-select {
-  background: var(--bg-input);
+  background: var(--bg-inset);
   color: var(--fg);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -608,8 +608,8 @@
 }
 
 .admin-status-badge.active {
-  background: color-mix(in srgb, var(--good) 15%, transparent);
-  color: var(--good);
+  background: color-mix(in srgb, var(--ok) 15%, transparent);
+  color: var(--ok);
 }
 
 .admin-status-badge.suspended {
@@ -647,7 +647,7 @@
 
 .admin-invite-url-input {
   flex: 1;
-  background: var(--bg-input);
+  background: var(--bg-inset);
   color: var(--fg);
   border: 1px solid var(--border);
   border-radius: var(--radius);

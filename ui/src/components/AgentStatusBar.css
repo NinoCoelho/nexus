@@ -152,7 +152,7 @@
 }
 
 .agent-status-action:disabled {
-  color: var(--btn-disabled);
+  color: var(--fg-faint);
   cursor: default;
 }
 

@@ -848,7 +848,7 @@
 }
 
 .wf-path-valid {
-  color: var(--good);
+  color: var(--ok);
   font-size: 12px;
   flex-shrink: 0;
   width: 16px;
@@ -2263,7 +2263,7 @@
   gap: 6px;
 }
 .wf-rh-step-status { font-size: 11px; width: 14px; text-align: center; }
-.wf-rh-ok { color: var(--good); }
+.wf-rh-ok { color: var(--ok); }
 .wf-rh-err { color: var(--bad); }
 .wf-rh-dim { color: var(--fg-dim); font-size: 11px; }
 .wf-rh-section { display: flex; flex-direction: column; gap: 2px; }
@@ -2917,7 +2917,7 @@
   background: none;
   border: none;
   border-bottom: 2px solid transparent;
-  color: var(--text-muted);
+  color: var(--fg-dim);
   cursor: pointer;
   transition: color 0.15s, border-color 0.15s;
 }
@@ -3001,7 +3001,7 @@
   display: block;
   font-size: 11px;
   text-transform: uppercase;
-  color: var(--text-muted);
+  color: var(--fg-dim);
   margin-bottom: 6px;
 }
 
@@ -3018,7 +3018,7 @@
   justify-content: space-between;
   align-items: center;
   padding: 6px 8px;
-  background: var(--bg-secondary);
+  background: var(--bg-panel);
   border: 1px solid transparent;
   border-radius: 4px;
   cursor: pointer;
@@ -3030,7 +3030,7 @@
 
 .wf-test-file-item:hover {
   border-color: var(--accent);
-  background: var(--bg-tertiary);
+  background: var(--bg-hover);
 }
 
 .wf-test-file-name {
@@ -3042,7 +3042,7 @@
 }
 
 .wf-test-file-size {
-  color: var(--text-muted);
+  color: var(--fg-dim);
   font-size: 11px;
   margin-left: 8px;
   flex-shrink: 0;

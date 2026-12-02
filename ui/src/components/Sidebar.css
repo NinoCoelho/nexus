@@ -682,7 +682,7 @@
 }
 
 .sidebar-bot-header:hover {
-  background: var(--bg-alt);
+  background: var(--bg-hover);
 }
 
 .sidebar-bot-header--active {
@@ -766,7 +766,7 @@
 }
 
 .sidebar-bot-chevron-btn:hover {
-  background: var(--bg-alt);
+  background: var(--bg-hover);
   color: var(--fg);
 }
 
@@ -849,7 +849,7 @@
 }
 
 .sidebar-bot-settings:hover {
-  background: var(--bg-alt);
+  background: var(--bg-hover);
   color: var(--fg);
 }
 
@@ -943,7 +943,7 @@
 }
 
 .sidebar-project-header:hover {
-  background: var(--bg-alt);
+  background: var(--bg-hover);
 }
 
 .sidebar-project-header--active {
@@ -1011,7 +1011,7 @@
 }
 
 .sidebar-project-add-chat:hover {
-  background: var(--bg-alt);
+  background: var(--bg-hover);
   color: var(--fg);
 }
 
@@ -1088,7 +1088,7 @@
 .project-create-textarea {
   width: 100%;
   padding: 8px 10px;
-  background: var(--bg-alt);
+  background: var(--bg-hover);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   color: var(--fg);
@@ -1145,7 +1145,7 @@
 }
 
 .sidebar-new-project-btn:hover {
-  background: var(--bg-alt);
+  background: var(--bg-hover);
   color: var(--fg);
 }
 
@@ -1174,7 +1174,7 @@
 }
 
 .sidebar-collapse-all-btn:hover {
-  background: var(--bg-alt);
+  background: var(--bg-hover);
   color: var(--fg);
 }
 
@@ -1312,7 +1312,7 @@
 }
 
 .sidebar-bot-menu button:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .sidebar-bot-menu .sidebar-bot-menu--danger {
@@ -1351,11 +1351,11 @@
 }
 
 .sidebar-team-row:hover {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .sidebar-team-row--active {
-  background: var(--hover);
+  background: var(--bg-hover);
 }
 
 .sidebar-team-names {

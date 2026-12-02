@@ -156,11 +156,11 @@
 }
 
 .sdm-log-dot--done {
-  background: var(--sage);
+  background: var(--ok);
 }
 
 .sdm-log-dot--pending {
-  background: var(--copper);
+  background: var(--accent);
   animation: sdm-dot-pulse 1.4s ease-in-out infinite;
 }
 
@@ -212,7 +212,7 @@
 }
 
 .sdm-log-arrow {
-  color: var(--sage);
+  color: var(--ok);
   font-weight: 700;
   margin-right: 4px;
 }

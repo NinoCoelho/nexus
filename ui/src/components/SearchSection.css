@@ -47,7 +47,7 @@
 }
 
 .search-provider.is-stale {
-  border-color: var(--warning);
+  border-color: var(--warn);
 }
 
 .search-provider select,

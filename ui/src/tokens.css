@@ -28,81 +28,27 @@
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
-   Legacy / semantic aliases
+   Derived surfaces
    ───────────────────────────────────────────────────────────────────────────
-   Components were authored against several token names that were renamed at
-   some point (--panel, --bg-soft, --bg-elevated, --hover-bg, etc.).  Without
-   an alias they resolved to `initial` (transparent) — which is the source of
-   the "dark-on-dark" / "black-on-black" reports.  These aliases point each
-   legacy name at a canonical per-theme token; CSS variables inherit by
-   reference, so this single block covers every theme automatically.
+   Values computed from the per-theme tokens above, so they follow the active
+   theme and --brightness automatically.
+
+   This block used to also hold 38 *alias* tokens — three generations of
+   renamed names (--panel/--bg-soft/--hover-bg, then
+   --text*/--bg-primary/--good/--surface*) each pointed at a canonical token
+   so old call sites kept working. Aliasing was the right emergency fix: an
+   unresolved var() invalidates the whole declaration, so the drifted names
+   were rendering as invisible text and missing surfaces.
+
+   They are gone now because the 217 call sites were migrated to the
+   canonical names (ba82599 and the commit that removed this block), and an
+   alias that outlives its callers is just a second name for one concept —
+   which is how the drift happened in the first place. Use the canonical
+   names: --fg/--fg-dim/--fg-faint, --bg/--bg-panel/--bg-hover/--bg-inset,
+   --border/--border-soft, --ok/--warn/--bad.
    ═══════════════════════════════════════════════════════════════════════════ */
 
 :root {
-  --panel:          var(--bg-panel);
-  --panel-hover:    var(--bg-hover);
-  --bg-soft:        var(--bg-panel);
-  --bg-soft-2:      var(--bg-hover);
-  --bg-elevated:    var(--bg-panel);
-  --bg-input:       var(--bg-inset);
-  --bg-subtle:      var(--bg-hover);
-  --surface-inset:  var(--bg-inset);
-  --hover-bg:       var(--bg-hover);
-  /* --bg-alt had EIGHT uses in Sidebar.css with no fallback, so each one was
-     an invalid declaration the browser dropped: the sidebar's bot rows, nav
-     items and session rows had no hover feedback at all. --hover is the same
-     name used with a hardcoded grey fallback, which worked but ignored the
-     theme. Both now resolve to the real hover surface. */
-  --bg-alt:         var(--bg-hover);
-  --hover:          var(--bg-hover);
-  --input-bg:       var(--bg-inset);
-  --code-bg:        var(--bg-inset);
-  --border-faint:   var(--border-soft);
-  --muted:          var(--fg-dim);
-  --btn-disabled:   var(--fg-faint);
-
-  /* ── Naming-drift aliases ──────────────────────────────────────────────
-     Several component stylesheets were authored against a different naming
-     scheme (--text*, --bg-primary/secondary, --good/--warning, --surface*).
-     Audited across all 81 component stylesheets:
-
-       24 declarations used these names with NO fallback. An unresolved
-       var() makes the whole declaration invalid, so the browser dropped
-       them — that is literally invisible text (`color: var(--text)` x5,
-       `var(--text-muted)` x11) and missing surfaces, not a subtle tint.
-
-       48 more used them WITH a hardcoded fallback. Those rendered, but the
-       fallback is a fixed colour, so they ignored both the active theme and
-       light mode — the drift this file's --brightness system exists to avoid.
-
-     Aliasing is the fix rather than renaming 72 call sites: CSS variables
-     resolve by reference, so one entry here corrects every consumer in all
-     four themes at once. New code should use the canonical names above.
-     (--sidebar-width and --cal-cols are deliberately absent: those are
-     layout values set inline from JS with correct fallbacks.) */
-  --text:           var(--fg);
-  --text-primary:   var(--fg);
-  --text-secondary: var(--fg-dim);
-  --text-muted:     var(--fg-dim);
-  --fg-main:        var(--fg);
-  --fg-muted:       var(--fg-dim);
-  --fg-soft:        var(--fg-faint);
-  --bg-primary:     var(--bg);
-  --bg-deep:        var(--bg);
-  --bg-secondary:   var(--bg-panel);
-  --bg-tertiary:    var(--bg-hover);
-  --bg-elev:        var(--bg-panel);
-  --bg-raised:      var(--bg-panel);
-  --bg-surface:     var(--bg-panel);
-  --surface:        var(--bg-panel);
-  --surface-2:      var(--bg-hover);
-  --color-border:   var(--border);
-  --good:           var(--ok);
-  --warning:        var(--warn);
-  --accent-danger:  var(--bad);
-  --accent-red:     var(--bad);
-  --accent-strong:  var(--accent);
-
   /* Translucent accent surfaces (used for active tabs, hover halos, soft
      selection backgrounds).  color-mix keeps them theme-aware. */
   --accent-bg:      color-mix(in srgb, var(--accent) 14%, transparent);
@@ -215,9 +161,6 @@
   /* mermaidcore: accent stays light-to-mid teal in both modes; dark text works. */
   --fg-on-accent: hsl(0, 0%, 8%);
 
-  --sage: var(--ok); --amber: var(--warn); --rust: var(--bad);
-  --danger: var(--bad); --warning: var(--warn);
-  --copper: var(--accent); --error: var(--bad);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -297,9 +240,6 @@
   /* neutrals: accent is mid-sand (50–62% L); dark text reads cleanly in both modes. */
   --fg-on-accent: hsl(30, 18%, 8%);
 
-  --sage: var(--ok); --amber: var(--warn); --rust: var(--bad);
-  --danger: var(--bad); --warning: var(--warn);
-  --copper: var(--accent); --error: var(--bad);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -381,9 +321,6 @@
      text clears WCAG AA at both extremes without an interpolated flip. */
   --fg-on-accent: hsl(0, 0%, 6%);
 
-  --sage: var(--ok); --amber: var(--warn); --rust: var(--bad);
-  --danger: var(--bad); --warning: var(--warn);
-  --copper: var(--accent); --error: var(--bad);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -463,9 +400,6 @@
   /* biophilic: clay accent stays mid-light (52–59% L); near-black reads cleanly. */
   --fg-on-accent: hsl(30, 18%, 8%);
 
-  --sage: var(--ok); --amber: var(--warn); --rust: var(--bad);
-  --danger: var(--bad); --warning: var(--warn);
-  --copper: var(--accent); --error: var(--bad);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════

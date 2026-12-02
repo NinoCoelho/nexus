@@ -175,7 +175,7 @@
 
 .vault-saved-indicator {
   font-size: 11px;
-  color: var(--sage);
+  color: var(--ok);
 }
 
 .vault-pill {
@@ -284,7 +284,7 @@
 }
 .vault-preview td { color: var(--bubble-fg); }
 .vault-preview .mermaid-block { border-color: var(--bubble-asst-border); }
-.vault-preview .mermaid-error { color: var(--rust); }
+.vault-preview .mermaid-error { color: var(--bad); }
 
 .vault-empty {
   flex: 1;

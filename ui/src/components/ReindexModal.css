@@ -55,7 +55,7 @@
   background: var(--bg-hover);
 }
 .reindex-choice-card--danger:hover {
-  border-color: var(--rust);
+  border-color: var(--bad);
 }
 
 .reindex-choice-title {

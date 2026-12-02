@@ -315,7 +315,7 @@ export default function TriggerTestModal({
       fsFilePicker = (
         <div className="wf-test-file-picker">
           <label>Or select a file to test with</label>
-          <div style={{ color: "var(--text-muted)", fontSize: 12, padding: "8px 0" }}>
+          <div style={{ color: "var(--fg-dim)", fontSize: 12, padding: "8px 0" }}>
             Loading files...
           </div>
         </div>
@@ -343,7 +343,7 @@ export default function TriggerTestModal({
       fsFilePicker = (
         <div className="wf-test-file-picker">
           <label>No matching files found</label>
-          <div style={{ color: "var(--text-muted)", fontSize: 12 }}>
+          <div style={{ color: "var(--fg-dim)", fontSize: 12 }}>
             Add or update a file in <code>{listenInfo.path}</code> to trigger,
             or wait for a live event above.
           </div>
@@ -423,7 +423,7 @@ export default function TriggerTestModal({
 
             {brokerTab === "consume" && (
               <div className="wf-broker-panel">
-                <div style={{ color: "var(--text-muted)", fontSize: 12, marginBottom: 10 }}>
+                <div style={{ color: "var(--fg-dim)", fontSize: 12, marginBottom: 10 }}>
                   Dequeue the next pending message from the broker and use it as the trigger payload.
                   The message will be consumed (removed from the queue).
                 </div>
@@ -436,7 +436,7 @@ export default function TriggerTestModal({
                   {dequeueLoading ? "Dequeueing…" : "Dequeue Next Message"}
                 </button>
                 {dequeueResult && !dequeueResult.payload && (
-                  <div style={{ color: "var(--text-muted)", fontSize: 12 }}>
+                  <div style={{ color: "var(--fg-dim)", fontSize: 12 }}>
                     {dequeueResult.message || "No messages in queue."}
                   </div>
                 )}
@@ -453,7 +453,7 @@ export default function TriggerTestModal({
 
             {brokerTab === "manual" && (
               <div className="wf-broker-panel">
-                <div style={{ color: "var(--text-muted)", fontSize: 12, marginBottom: 10 }}>
+                <div style={{ color: "var(--fg-dim)", fontSize: 12, marginBottom: 10 }}>
                   Paste or compose a JSON payload to simulate a webhook delivery.
                 </div>
                 <div className="wf-test-payload-label">Payload (JSON)</div>
@@ -469,7 +469,7 @@ export default function TriggerTestModal({
                   placeholder='{"key": "value"}'
                 />
                 {manualError && (
-                  <div style={{ color: "var(--danger)", fontSize: 12, marginTop: 4 }}>
+                  <div style={{ color: "var(--bad)", fontSize: 12, marginTop: 4 }}>
                     {manualError}
                   </div>
                 )}

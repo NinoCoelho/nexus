@@ -745,7 +745,7 @@
   font-size: 12px;
   font-weight: 500;
   color: var(--fg);
-  background: var(--bg-input);
+  background: var(--bg-inset);
   border: 1px solid var(--accent);
   border-radius: 6px;
   cursor: pointer;

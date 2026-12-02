@@ -154,7 +154,7 @@ export default function PairingSection() {
                       wordBreak: "break-all",
                       userSelect: "all",
                       padding: "5px 7px",
-                      background: "var(--code-bg, var(--bg-inset))",
+                      background: "var(--bg-inset, var(--bg-inset))",
                       borderRadius: 4,
                     }}
                   >
@@ -170,7 +170,7 @@ export default function PairingSection() {
                       wordBreak: "break-all",
                       userSelect: "all",
                       padding: "5px 7px",
-                      background: "var(--code-bg, var(--bg-inset))",
+                      background: "var(--bg-inset, var(--bg-inset))",
                       borderRadius: 4,
                       filter: revealToken ? undefined : "blur(4px)",
                       cursor: "pointer",

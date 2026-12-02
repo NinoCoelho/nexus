@@ -161,8 +161,8 @@
 }
 
 .ctx-btn-danger {
-  border-color: var(--danger);
-  color: var(--danger);
+  border-color: var(--bad);
+  color: var(--bad);
 }
 
 .ctx-dropdown-result {

@@ -16,7 +16,7 @@
   border-radius: 50%;
   border: none;
   background: rgba(220, 80, 80, 0.15);
-  color: var(--danger);
+  color: var(--bad);
   font-size: 16px;
   line-height: 1;
   cursor: pointer;
@@ -33,7 +33,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--danger);
+  background: var(--bad);
   animation: rec-pulse 1.2s ease-in-out infinite;
 }
 

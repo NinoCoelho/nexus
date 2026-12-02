@@ -457,7 +457,7 @@
 
 .kv-evidence-badge--graph {
   background: color-mix(in srgb, var(--ok) 20%, transparent);
-  color: var(--sage);
+  color: var(--ok);
 }
 
 .kv-evidence-score {
@@ -1285,8 +1285,8 @@
 
 .kv-review-btn--reject:hover:not(:disabled) {
   color: var(--fg);
-  border-color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  border-color: var(--bad);
+  background: color-mix(in srgb, var(--bad) 12%, transparent);
 }
 
 .kv-review-btn--keep:hover:not(:disabled) {

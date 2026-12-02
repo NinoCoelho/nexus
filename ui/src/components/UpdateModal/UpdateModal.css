@@ -42,13 +42,13 @@
   font-size: 16px;
   font-weight: 600;
   margin: 0;
-  color: var(--text);
+  color: var(--fg);
 }
 
 .update-close {
   background: none;
   border: none;
-  color: var(--text-muted);
+  color: var(--fg-dim);
   cursor: pointer;
   padding: 4px;
   border-radius: 4px;
@@ -58,7 +58,7 @@
 
 .update-close:hover {
   background: var(--bg-hover);
-  color: var(--text);
+  color: var(--fg);
 }
 
 .update-versions {
@@ -71,15 +71,15 @@
 }
 
 .update-version-label {
-  color: var(--text-muted);
+  color: var(--fg-dim);
 }
 
 .update-version-label strong {
-  color: var(--text);
+  color: var(--fg);
 }
 
 .update-version-arrow {
-  color: var(--text-muted);
+  color: var(--fg-dim);
   font-size: 16px;
 }
 
@@ -125,14 +125,14 @@
 
 .update-progress-text {
   font-size: 13px;
-  color: var(--text-muted);
+  color: var(--fg-dim);
   min-width: 36px;
   text-align: right;
 }
 
 .update-error {
   padding: 12px 20px;
-  color: var(--danger);
+  color: var(--bad);
   font-size: 13px;
 }
 
@@ -142,7 +142,7 @@
   flex-direction: column;
   align-items: center;
   gap: 12px;
-  color: var(--text-muted);
+  color: var(--fg-dim);
   font-size: 13px;
 }
 
@@ -183,7 +183,7 @@
 
 .update-btn--secondary {
   background: transparent;
-  color: var(--text);
+  color: var(--fg);
 }
 
 .update-btn--secondary:hover {

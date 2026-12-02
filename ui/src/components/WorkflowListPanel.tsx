@@ -32,7 +32,7 @@ export default function WorkflowListPanel({
           fontWeight: 600,
           textTransform: "uppercase",
           letterSpacing: "0.05em",
-          color: "var(--text-muted)",
+          color: "var(--fg-dim)",
           padding: "4px 12px",
           display: "flex",
           justifyContent: "space-between",
@@ -47,7 +47,7 @@ export default function WorkflowListPanel({
             border: "none",
             cursor: "pointer",
             fontSize: 12,
-            color: "var(--text-muted)",
+            color: "var(--fg-dim)",
           }}
           title="Refresh"
         >
@@ -75,7 +75,7 @@ export default function WorkflowListPanel({
             {w.title}
           </span>
           {!w.enabled && (
-            <span style={{ fontSize: 10, color: "var(--text-muted)" }}>
+            <span style={{ fontSize: 10, color: "var(--fg-dim)" }}>
               OFF
             </span>
           )}

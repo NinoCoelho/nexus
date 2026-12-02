@@ -19,7 +19,7 @@
 }
 
 .kanban-pill {
-  background: var(--panel);
+  background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 999px;
   padding: 4px 10px;
@@ -27,7 +27,7 @@
   color: var(--fg);
   cursor: pointer;
 }
-.kanban-pill:hover { background: var(--panel-hover, var(--panel)); }
+.kanban-pill:hover { background: var(--bg-hover, var(--bg-panel)); }
 
 .kanban-lanes {
   display: flex;
@@ -40,7 +40,7 @@
 
 .kanban-lane {
   flex: 0 0 260px;
-  background: var(--panel);
+  background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 8px;
   display: flex;
@@ -175,7 +175,7 @@
   color: var(--fg-dim);
   cursor: pointer;
 }
-.kanban-card-btn:hover { color: var(--fg); background: var(--panel); }
+.kanban-card-btn:hover { color: var(--fg); background: var(--bg-panel); }
 .kanban-card-btn--danger:hover { color: var(--bad); }
 
 .kanban-card-btn--icon {
@@ -205,7 +205,7 @@
 }
 
 .kanban-card-status:hover {
-  background: var(--panel);
+  background: var(--bg-panel);
   color: var(--fg);
 }
 
@@ -269,7 +269,7 @@
   cursor: pointer;
   margin-top: 4px;
 }
-.kanban-add-card:hover { color: var(--fg); background: var(--panel); }
+.kanban-add-card:hover { color: var(--fg); background: var(--bg-panel); }
 
 .kanban-error, .kanban-loading {
   padding: 20px;
@@ -408,7 +408,7 @@
 }
 
 .session-picker-item:hover {
-  background: var(--bg-soft);
+  background: var(--bg-panel);
 }
 
 .session-picker-item-title {

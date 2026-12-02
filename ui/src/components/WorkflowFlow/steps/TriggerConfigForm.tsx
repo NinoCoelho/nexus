@@ -139,12 +139,12 @@ export default function TriggerConfigForm({
         {confirmTypeChange !== null && (
           <div style={{
             padding: "8px 10px",
-            border: "1px solid var(--danger)",
+            border: "1px solid var(--bad)",
             borderRadius: 4,
             background: "rgba(229,57,53,0.06)",
             marginBottom: 8,
           }}>
-            <div style={{ fontSize: 11, color: "var(--danger)", marginBottom: 8 }}>
+            <div style={{ fontSize: 11, color: "var(--bad)", marginBottom: 8 }}>
               This webhook relay will be permanently deleted along with all queued messages.
               External services using this URL will stop working. This cannot be undone.
             </div>
@@ -153,7 +153,7 @@ export default function TriggerConfigForm({
                 type="button"
                 onClick={confirmTypeChangeConfirm}
                 style={{
-                  background: "var(--danger)",
+                  background: "var(--bad)",
                   color: "white",
                   border: "none",
                   borderRadius: 4,
@@ -212,7 +212,7 @@ export default function TriggerConfigForm({
                     <CopyBtn text={webhookUrl} />
                   </div>
                 ) : (
-                  <div style={{ fontSize: 11, padding: "4px 0", ...(brokerError === "auth_failed" ? { color: "var(--danger)" } : { color: "var(--fg-dim)" }) }}>
+                  <div style={{ fontSize: 11, padding: "4px 0", ...(brokerError === "auth_failed" ? { color: "var(--bad)" } : { color: "var(--fg-dim)" }) }}>
                     {!signedIn
                       ? "Sign in to your Nexus account to activate webhooks."
                       : brokerError === "auth_failed"
@@ -442,11 +442,11 @@ export default function TriggerConfigForm({
         {confirmDelete ? (
           <div style={{
             padding: "8px 10px",
-            border: "1px solid var(--danger)",
+            border: "1px solid var(--bad)",
             borderRadius: 4,
             background: "rgba(229,57,53,0.06)",
           }}>
-            <div style={{ fontSize: 11, color: "var(--danger)", marginBottom: 8 }}>
+            <div style={{ fontSize: 11, color: "var(--bad)", marginBottom: 8 }}>
               This webhook relay will be permanently deleted along with all queued messages.
               External services using this URL will stop working. This cannot be undone.
             </div>
@@ -455,7 +455,7 @@ export default function TriggerConfigForm({
                 type="button"
                 onClick={() => { setConfirmDelete(false); onDelete(); }}
                 style={{
-                  background: "var(--danger)",
+                  background: "var(--bad)",
                   color: "white",
                   border: "none",
                   borderRadius: 4,

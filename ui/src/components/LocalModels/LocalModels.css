@@ -5,7 +5,7 @@
 }
 
 .local-hw-card {
-  background: var(--bg-input, var(--bg-panel));
+  background: var(--bg-inset, var(--bg-panel));
   border: 1px solid var(--border-soft);
   border-radius: 6px;
   padding: 10px 12px;
@@ -97,7 +97,7 @@
 }
 .local-row-warn {
   font-size: 11px;
-  color: var(--accent-red);
+  color: var(--bad);
   display: block;
   margin-top: 2px;
 }
@@ -237,7 +237,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px;
-  background: var(--bg-elevated);
+  background: var(--bg-panel);
   border: 1px solid var(--border);
   border-radius: 8px;
   transition: border-color 0.15s;
@@ -282,7 +282,7 @@
   letter-spacing: 0.04em;
   padding: 2px 6px;
   border-radius: 3px;
-  background: var(--bg-subtle);
+  background: var(--bg-hover);
   color: var(--fg-dim);
 }
 .local-card-badge--free {
@@ -355,7 +355,7 @@
   border: 1px solid var(--border-soft);
   border-radius: 6px;
   overflow: hidden;
-  background: var(--bg-input);
+  background: var(--bg-inset);
   flex-shrink: 0;
 }
 .search-repo--open {
@@ -402,7 +402,7 @@
   font-size: 10px;
   padding: 1px 6px;
   border-radius: 3px;
-  background: var(--bg-subtle);
+  background: var(--bg-hover);
   color: var(--fg-dim);
 }
 .search-repo-stats {
@@ -472,14 +472,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  background: var(--bg-input, var(--bg-panel));
+  background: var(--bg-inset, var(--bg-panel));
   border: 1px solid var(--border-soft);
   border-radius: 6px;
   padding: 8px 12px;
 }
 .local-update-banner--active {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 8%, var(--bg-input, var(--bg-panel)));
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-inset, var(--bg-panel)));
 }
 .local-update-text {
   font-size: 12px;
@@ -494,14 +494,14 @@
   margin-bottom: 12px;
   padding: 3px;
   border-radius: 8px;
-  background: var(--surface-2);
+  background: var(--bg-hover);
   width: fit-content;
 }
 
 .local-tab {
   border: none;
   background: transparent;
-  color: var(--fg-muted, var(--fg));
+  color: var(--fg-dim, var(--fg));
   font-size: 12.5px;
   padding: 5px 12px;
   border-radius: 6px;
@@ -514,7 +514,7 @@
 }
 
 .local-tab--active {
-  background: var(--surface, var(--bg-elevated, rgba(128, 128, 128, 0.2)));
+  background: var(--bg-panel, var(--bg-panel, rgba(128, 128, 128, 0.2)));
   color: var(--fg);
   font-weight: 600;
   opacity: 1;

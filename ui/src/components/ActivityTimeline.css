@@ -70,36 +70,36 @@
 
 /* ── Tool badge: done ───────────────────────────────────────────── */
 .at-badge--done {
-  border-color: var(--sage);
-  color: var(--sage);
-  background: color-mix(in srgb, var(--sage) 8%, var(--bg));
+  border-color: var(--ok);
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 8%, var(--bg));
 }
 
 .at-badge--done:hover {
-  border-color: var(--sage);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sage) 15%, transparent);
+  border-color: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 15%, transparent);
 }
 
 /* ── Tool badge: pulsing (active during streaming) ──────────────── */
 .at-badge--pulsing {
-  border-color: var(--copper);
-  color: var(--copper);
-  background: color-mix(in srgb, var(--copper) 8%, var(--bg));
+  border-color: var(--accent);
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
   animation: at-pulse 1.4s ease-in-out infinite;
 }
 
 @keyframes at-pulse {
   0%, 100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--copper) 40%, transparent);
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent);
   }
   50% {
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--copper) 0%, transparent);
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 0%, transparent);
   }
 }
 
 .at-badge--pulsing:hover {
   animation: none;
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--copper) 15%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent);
 }
 
 /* ── Tool badge: error ──────────────────────────────────────────── */
@@ -141,15 +141,15 @@
 }
 
 .at-badge--done .at-badge-count {
-  background: color-mix(in srgb, var(--sage) 12%, var(--bg));
-  color: var(--sage);
-  border-color: color-mix(in srgb, var(--sage) 30%, transparent);
+  background: color-mix(in srgb, var(--ok) 12%, var(--bg));
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 30%, transparent);
 }
 
 .at-badge--pulsing .at-badge-count {
-  background: color-mix(in srgb, var(--copper) 12%, var(--bg));
-  color: var(--copper);
-  border-color: color-mix(in srgb, var(--copper) 30%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 /* ── Subtask counter on badge ─────────────────────────────── */
@@ -163,8 +163,8 @@
   line-height: 1;
   padding: 1px 4px;
   border-radius: 6px;
-  background: color-mix(in srgb, var(--copper) 15%, var(--bg));
-  color: var(--copper);
+  background: color-mix(in srgb, var(--accent) 15%, var(--bg));
+  color: var(--accent);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -203,12 +203,12 @@
 }
 
 .at-subtask-dot--pending {
-  background: var(--copper);
+  background: var(--accent);
   animation: at-pulse 1.4s ease-in-out infinite;
 }
 
 .at-subtask-dot--done {
-  background: var(--sage);
+  background: var(--ok);
 }
 
 .at-subtask-dot--error {

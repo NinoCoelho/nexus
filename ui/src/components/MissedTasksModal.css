@@ -116,7 +116,7 @@
 }
 @keyframes missed-spin { to { transform: rotate(360deg); } }
 
-.missed-check { color: var(--good, var(--accent)); font-size: 14px; }
+.missed-check { color: var(--ok, var(--accent)); font-size: 14px; }
 .missed-error-icon { color: var(--bad); font-size: 14px; }
 
 .missed-row--done { opacity: 0.5; }

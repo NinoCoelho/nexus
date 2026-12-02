@@ -190,7 +190,7 @@ export default function WebhookManager({ onClose, onSelect, selectMode }: Props)
         {connected && (
           <div style={{ flex: 1, overflow: "auto", minHeight: 0 }}>
             {error && (
-              <div style={{ fontSize: 11, color: "var(--danger)", padding: "6px 0" }}>{error}</div>
+              <div style={{ fontSize: 11, color: "var(--bad)", padding: "6px 0" }}>{error}</div>
             )}
 
             {selectMode && unassigned.length > 0 && (
@@ -337,7 +337,7 @@ function WebhookRow({
       <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
         <span style={{ fontSize: 12, fontWeight: 500 }}>{wh.name}</span>
         {!wh.exists_on_broker && (
-          <span style={{ fontSize: 10, color: "var(--danger)", background: "rgba(229,57,53,0.08)", padding: "1px 5px", borderRadius: 3 }}>
+          <span style={{ fontSize: 10, color: "var(--bad)", background: "rgba(229,57,53,0.08)", padding: "1px 5px", borderRadius: 3 }}>
             Missing
           </span>
         )}
@@ -375,8 +375,8 @@ function WebhookRow({
         )}
         {confirmDelete === wh.broker_id ? (
           <>
-            <span style={{ fontSize: 10, color: "var(--danger)", lineHeight: "20px" }}>Delete permanently?</span>
-            <button onClick={onConfirmDelete} disabled={deleting === wh.broker_id} style={{ background: "var(--danger)", color: "white", border: "none", borderRadius: 3, padding: "2px 8px", fontSize: 10, cursor: "pointer" }}>
+            <span style={{ fontSize: 10, color: "var(--bad)", lineHeight: "20px" }}>Delete permanently?</span>
+            <button onClick={onConfirmDelete} disabled={deleting === wh.broker_id} style={{ background: "var(--bad)", color: "white", border: "none", borderRadius: 3, padding: "2px 8px", fontSize: 10, cursor: "pointer" }}>
               {deleting === wh.broker_id ? "..." : "Yes"}
             </button>
             <button onClick={onCancelDelete} style={{ background: "none", border: "1px solid var(--border)", borderRadius: 3, padding: "2px 8px", fontSize: 10, cursor: "pointer", color: "var(--fg-dim)" }}>
@@ -386,7 +386,7 @@ function WebhookRow({
         ) : (
           <button
             onClick={onDelete}
-            style={{ background: "none", border: "1px solid var(--danger)", borderRadius: 3, padding: "2px 8px", fontSize: 10, cursor: "pointer", color: "var(--danger)" }}
+            style={{ background: "none", border: "1px solid var(--bad)", borderRadius: 3, padding: "2px 8px", fontSize: 10, cursor: "pointer", color: "var(--bad)" }}
           >
             Delete
           </button>
