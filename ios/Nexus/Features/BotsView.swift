@@ -1,8 +1,11 @@
 import SwiftUI
 
-/// Bots roster (coordinator first, like the web sidebar). Tapping a bot goes
-/// straight into its most recent chat (or a fresh one); the history/persona
-/// screen is one tap away from inside the chat.
+/// Bots roster (coordinator first, like the web sidebar).
+///
+/// **One thread per bot.** Tapping a bot opens its single endless thread,
+/// named by `bot.sessionId` (`projects.main_session_id`) and resolved
+/// server-side by `SessionStore.main_session_for_bot`. The persona/archive
+/// screen is one long-press away.
 struct BotsView: View {
     @Environment(ServerStore.self) private var servers
     @Binding var openSessionId: String?
@@ -25,11 +28,11 @@ struct BotsView: View {
                 Section {
                     ForEach(bots) { bot in
                         NavigationLink(value: BotChatLaunch(bot: bot)) {
-                            BotRow(bot: bot, chatCount: chatCount(for: bot))
+                            BotRow(bot: bot)
                         }
                         .contextMenu {
                             NavigationLink(value: BotHistory(bot: bot)) {
-                                Label("All chats & persona", systemImage: "list.bullet")
+                                Label("Persona & archive", systemImage: "person.text.rectangle")
                             }
                         }
                     }
@@ -47,7 +50,7 @@ struct BotsView: View {
             .navigationTitle("Bots")
             .refreshable { await load() }
             .navigationDestination(for: BotChatLaunch.self) { launch in
-                ChatView(bot: launch.bot, sessionId: newestSession(for: launch.bot)?.id)
+                ChatView(bot: launch.bot, sessionId: threadId(for: launch.bot))
             }
             .navigationDestination(for: BotHistory.self) { entry in
                 BotDetailView(bot: entry.bot, sessions: sessions(for: entry.bot))
@@ -74,23 +77,31 @@ struct BotsView: View {
         return bots.first(where: { $0.isCoordinator }) ?? bots.first(where: { $0.id == "main" })
     }
 
-    /// The chat a bot tap lands in: the coordinator's designated master
-    /// session when set, else the newest session.
-    private func newestSession(for bot: Bot) -> SessionSummary? {
-        let own = sessions(for: bot)
-        if bot.isCoordinator, let sid = bot.sessionId,
-           let master = own.first(where: { $0.id == sid }) {
-            return master
-        }
-        return own.first
+    /// The bot's one endless thread.
+    ///
+    /// `bot.sessionId` (`projects.main_session_id`, carried on `GET /bots`) is
+    /// authoritative for every bot, the coordinator included — it used to be
+    /// consulted only for the coordinator and everyone else got "the newest
+    /// session with a matching project_id", which is a guess that happens to
+    /// agree most of the time because that is also what
+    /// `main_session_for_bot` adopts when the pointer is missing.
+    ///
+    /// `nil` means the bot has never been opened: `ChatView` then posts
+    /// without a session id and with `project_id`, and the store resolves
+    /// (and records) the thread on the first turn. Never mint one here — a
+    /// client-side id is how the Chrome panel used to give one bot a chat per
+    /// browser tab.
+    private func threadId(for bot: Bot) -> String? {
+        if let sid = bot.sessionId, !sid.isEmpty { return sid }
+        // Only the coordinator has a fallback: its master session is a config
+        // value and its unprojected chats are still plural.
+        guard bot.isCoordinator || bot.id == "main" else { return nil }
+        return sessions(for: bot).first?.id
     }
 
-    private func chatCount(for bot: Bot) -> Int {
-        sessions(for: bot).count
-    }
-
-    /// Sessions belonging to a bot. The coordinator owns both unprojected
-    /// chats (project_id NULL) and chats stamped "main".
+    /// Sessions belonging to a bot — the archive listing, not a chat picker.
+    /// The coordinator owns both unprojected chats (project_id NULL) and
+    /// chats stamped "main".
     private func sessions(for bot: Bot) -> [SessionSummary] {
         if bot.isCoordinator || bot.id == "main" {
             var seen = Set<String>()
@@ -123,7 +134,6 @@ struct BotsView: View {
 
 struct BotRow: View {
     let bot: Bot
-    let chatCount: Int
 
     var body: some View {
         HStack(spacing: 12) {
@@ -155,11 +165,8 @@ struct BotRow: View {
                 }
             }
             Spacer()
-            if chatCount > 0 {
-                Text("\(chatCount)")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.subtleText)
-            }
+            // No chat count: a bot has exactly one thread, so the badge read
+            // "1" on every row and meant nothing.
             Image(systemName: "chevron.right")
                 .font(.caption)
                 .foregroundStyle(Theme.subtleText.opacity(0.5))
@@ -167,7 +174,13 @@ struct BotRow: View {
     }
 }
 
-// MARK: - Bot workspace (history + persona; reached from chat toolbar or long-press)
+// MARK: - Bot workspace (persona + archive; reached from chat toolbar or long-press)
+//
+// This is where a bot's history lives now that the roster row is its
+// conversation: the current thread plus any older ones kept around, openable
+// read-only and archivable. There is deliberately no "New chat" — a bot has
+// one thread, and an affordance that mints a second one is the thing the
+// single-thread model removed.
 
 struct BotDetailView: View {
     let bot: Bot
@@ -189,17 +202,24 @@ struct BotDetailView: View {
                         .foregroundStyle(Theme.subtleText)
                 }
             }
-            Section("Chats") {
+            Section("Threads") {
                 if visibleSessions.isEmpty {
-                    Text("No chats yet")
+                    Text("Nothing yet — tap the bot to start its thread.")
                         .foregroundStyle(Theme.subtleText)
                 }
                 ForEach(visibleSessions) { session in
                     NavigationLink(value: session) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(session.title.isEmpty ? "Untitled" : session.title)
-                                .font(.body)
-                                .lineLimit(1)
+                            HStack(spacing: 6) {
+                                Text(session.title.isEmpty ? "Untitled" : session.title)
+                                    .font(.body)
+                                    .lineLimit(1)
+                                if bot.sessionId == session.id {
+                                    Text("current")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(Theme.accent)
+                                }
+                            }
                             if let count = session.messageCount {
                                 Text("\(count) messages")
                                     .font(.caption)
@@ -208,6 +228,10 @@ struct BotDetailView: View {
                         }
                     }
                     .swipeActions {
+                        // The current thread is not archivable from here:
+                        // nothing would point at the bot afterwards. Swapping
+                        // threads is PATCH /bots/{id}/thread, which archives
+                        // the outgoing one atomically.
                         if bot.sessionId != session.id {
                             Button("Archive", systemImage: "archivebox") {
                                 archived.insert(session.id)
@@ -216,13 +240,6 @@ struct BotDetailView: View {
                             .tint(.orange)
                         }
                     }
-                }
-            }
-            Section {
-                NavigationLink {
-                    ChatView(bot: bot, sessionId: nil)
-                } label: {
-                    Label("New chat", systemImage: "plus.circle")
                 }
             }
         }

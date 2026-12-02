@@ -7,10 +7,13 @@ pairing token delivered by QR code.
 
 ## What it does
 
-- **Bots & chats** — full roster (coordinator + every bot), read/send with
+- **Bots** — full roster (coordinator + every bot), one tap into each bot's
+  single endless thread (`bot.session_id`, resolved server-side — there is no
+  chat picker and no "new chat", same as the web sidebar), read/send with
   live streaming deltas, thinking/tool activity, message queueing while a
   turn is running, and human-in-the-loop prompts (confirm / choice / text /
-  form, dismissible without answering) exactly like the web UI.
+  form, dismissible without answering) exactly like the web UI. Long-press a
+  row for persona + the thread archive.
 - **Chat UX** — the transcript is a full (non-lazy) stack that opens pinned
   to the newest message (the content is revealed only after the initial
   scroll lands — no blank viewport, no top-of-transcript flash). Auto-scroll
@@ -100,7 +103,7 @@ Nexus/
 ├── Features/
 │   ├── RootView.swift    # tabs / pairing gate
 │   ├── PairingView.swift # QR scanner + manual entry + confirm
-│   ├── BotsView.swift    # roster → bot workspace → chats
+│   ├── BotsView.swift    # roster → one thread per bot; workspace = persona + archive
 │   ├── ChatView.swift    # transcript, streaming, search, queue chips, HITL sheets
 │   ├── MarkdownText.swift# dependency-free markdown renderer
 │   ├── BrowserView.swift # live screencast + touch control
