@@ -56,10 +56,6 @@ async function setMap(key, map) {
   await chrome.storage.session.set({ [key]: map });
 }
 
-function newSessionId() {
-  return crypto.randomUUID().replace(/-/g, "");
-}
-
 async function applyPolicy(tab) {
   const want = activatedTabs[tab.id] != null;
   let opts = {};
@@ -219,31 +215,24 @@ async function handleGetState(msg) {
   const tab = tabs[0];
   if (!tab) throw new Error("no active tab");
   const map = await getMap(SESSION_MAP_KEY);
-  if (!map[tab.id]) {
-    // projectId binds a fresh chat to a bot; POST /chat/stream applies it
-    // via ChatRequest.project_id on the first message.
-    map[tab.id] = { sessionId: newSessionId(), projectId: msg.projectId || null };
-    await setMap(SESSION_MAP_KEY, map);
-  }
+  const bound = map[tab.id] || {};
+  // No session id is minted here. A bot has exactly one endless thread,
+  // resolved server-side (GET /bots carries `session_id`; GET
+  // /bots/{id}/thread resolves-or-creates). Minting one per tab is what gave
+  // a single bot a sibling chat for every tab the panel was ever opened on —
+  // the thing the single-thread model exists to prevent. A tab with no
+  // binding yet reports null and the panel resolves the coordinator's thread.
   return {
     tabId: tab.id,
     windowId: tab.windowId,
-    sessionId: map[tab.id].sessionId,
-    projectId: map[tab.id].projectId || null,
+    sessionId: bound.sessionId || null,
+    projectId: bound.projectId || null,
     url: tab.url || "",
     title: tab.title || "",
   };
 }
 
-async function handleNewSession(msg) {
-  const map = await getMap(SESSION_MAP_KEY);
-  map[msg.tabId] = { sessionId: newSessionId(), projectId: msg.projectId || null };
-  await setMap(SESSION_MAP_KEY, map);
-  return { ok: true, sessionId: map[msg.tabId].sessionId, projectId: map[msg.tabId].projectId || null };
-}
-
-// Rebind the tab to an existing (server-known) session — used when the
-// panel switches to a bot's recent chat or a team session.
+// Rebind the tab to a server-known session — a bot's thread or a team chat.
 async function handleSetSession(msg) {
   const map = await getMap(SESSION_MAP_KEY);
   map[msg.tabId] = { sessionId: msg.sessionId, projectId: msg.projectId || null };
@@ -997,8 +986,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
         sendResponse(await handleGroupAdd(msg));
       } else if (msg.type === "PAGE_ACT") {
         sendResponse(await handlePageAct(msg));
-      } else if (msg.type === "NEW_SESSION") {
-        sendResponse(await handleNewSession(msg));
       } else if (msg.type === "SET_SESSION") {
         sendResponse(await handleSetSession(msg));
       } else {

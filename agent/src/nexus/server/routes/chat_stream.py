@@ -104,9 +104,19 @@ async def chat_stream_route(
     }
     _surface = req.surface if req.surface in ("web", "chrome-extension", "ios") else "web"
 
+    # The surface context is an *ownership* stamp, not a label: hitl_routing
+    # reads the "Chrome side panel" prefix to decide that the panel — and not
+    # the web UI's global popup or push — owns a session's prompts. So it may
+    # only describe a session this request creates. Now that the Chrome panel
+    # opens a bot's one shared thread instead of minting a session per tab, a
+    # panel turn on a thread the web UI and Telegram also use must not restamp
+    # it. (`get_or_create` only ever propagated this onto a row whose context
+    # was NULL, so for every already-labelled session the guard is inert.)
+    _surface_context = _SURFACE_CONTEXTS.get(_surface) if req.session_id is None else None
+
     session = store.get_or_create(
         req.session_id,
-        context=req.context or _SURFACE_CONTEXTS.get(_surface),
+        context=req.context or _surface_context,
         project_id=req.project_id,
     )
 

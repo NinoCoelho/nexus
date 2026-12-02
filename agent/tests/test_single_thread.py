@@ -381,3 +381,121 @@ async def test_switch_rejects_the_coordinator_and_bad_input(env, thread_route):
         with pytest.raises(HTTPException) as exc:
             await thread_route(bot_id, body, store)
         assert exc.value.status_code == code, (bot_id, body)
+
+
+# ── GET /bots/{id}/thread ────────────────────────────────────────────────
+#
+# The read counterpart of the PATCH above, added for clients that need the
+# thread id *before* the first turn. The Chrome side panel is the one that
+# does: it opens GET /chat/{sid}/events up front so a HITL prompt raised on
+# the very first turn is not missed. Before this route it minted a session id
+# of its own per browser tab, which is exactly how one bot ended up with a
+# sibling chat for every tab the panel had ever been opened on.
+
+
+@pytest.fixture()
+def get_thread_route(env, monkeypatch):
+    """`GET /bots/{id}/thread` bound to the throwaway database."""
+    from nexus.server.routes import bots as bots_routes
+
+    _store, _projects, db_path = env
+    monkeypatch.setattr(bots_routes, "_DB_PATH", db_path, raising=False)
+    return bots_routes.get_bot_thread
+
+
+def _request(coordinator=None):
+    """A Request stand-in exposing only what `_coordinator_cfg` reads."""
+    from types import SimpleNamespace
+
+    cfg = SimpleNamespace(coordinator=coordinator)
+    return SimpleNamespace(
+        app=SimpleNamespace(state=SimpleNamespace(mutable_state={"cfg": cfg}))
+    )
+
+
+async def test_get_thread_creates_once_then_reuses(env, get_thread_route):
+    store, projects, _ = env
+    bot = _bot(projects, "Scribe")
+    assert projects.get(bot.id).main_session_id == ""
+
+    first = await get_thread_route(bot.id, _request(), store)
+    second = await get_thread_route(bot.id, _request(), store)
+
+    assert first["session_id"] == second["session_id"]
+    assert first["project_id"] == bot.id
+    # Recorded, so GET /bots reports it and the next caller needs no request.
+    assert projects.get(bot.id).main_session_id == first["session_id"]
+
+
+async def test_get_thread_returns_the_existing_thread(env, get_thread_route):
+    store, projects, _ = env
+    bot = _bot(projects, "Scribe")
+    thread = store.main_session_for_bot(bot.id)
+    _say(store, thread.id, "hello")
+
+    result = await get_thread_route(bot.id, _request(), store)
+
+    assert result["session_id"] == thread.id
+    assert store.get(thread.id).history  # resolving must not wipe the history
+
+
+async def test_get_thread_never_adopts_a_team_chat(env, get_thread_route):
+    """The invariant that lets one-thread-per-bot and visible teams coexist."""
+    store, projects, _ = env
+    bot = _bot(projects, "Scribe")
+    team = store.create(project_id=bot.id)
+    _say(store, team.id, "group chat")
+    store.set_team(team.id, {"name": "Squad", "members": [bot.id], "mode": "lead"})
+
+    result = await get_thread_route(bot.id, _request(), store)
+
+    assert result["session_id"] != team.id
+
+
+async def test_get_thread_404s_for_an_unknown_bot(env, get_thread_route):
+    from fastapi import HTTPException
+
+    store, _projects, _ = env
+    with pytest.raises(HTTPException) as exc:
+        await get_thread_route("no-such-bot", _request(), store)
+    assert exc.value.status_code == 404
+
+
+async def test_get_thread_for_main_adopts_the_recent_unprojected_chat(
+    env, get_thread_route
+):
+    """Coordinator disabled: unprojected chats have no single owner.
+
+    Mirrors the web sidebar's `threadIdOf` fallback for its synthesized
+    "main" row, so the panel and the sidebar land in the same conversation.
+    """
+    store, projects, db_path = env
+    bot = _bot(projects, "Scribe")
+    store.main_session_for_bot(bot.id)  # a bot thread must not be picked
+    older = store.create()
+    _say(store, older.id, "then")
+    newest = store.create()
+    _say(store, newest.id, "now")
+    # Both were created inside the same second, and `updated_at` has
+    # second resolution — so order the two explicitly rather than asserting
+    # on a tie whose winner the ORDER BY does not define.
+    import sqlite3
+
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("UPDATE sessions SET updated_at = 1000 WHERE id = ?", (older.id,))
+    conn.execute("UPDATE sessions SET updated_at = 2000 WHERE id = ?", (newest.id,))
+    conn.commit()
+    conn.close()
+
+    result = await get_thread_route("main", _request(), store)
+
+    assert result == {"session_id": newest.id, "project_id": None}
+
+
+async def test_get_thread_for_main_creates_when_there_is_nothing(
+    env, get_thread_route
+):
+    store, _projects, _ = env
+    result = await get_thread_route("main", _request(), store)
+    assert result["project_id"] is None
+    assert store.get(result["session_id"]) is not None

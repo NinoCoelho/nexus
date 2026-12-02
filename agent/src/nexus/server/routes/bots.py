@@ -397,6 +397,51 @@ async def bot_activity(
     return await asyncio.to_thread(store.list_activity, bot_id, limit=max(1, min(limit, 500)))
 
 
+@router.get("/bots/{bot_id}/thread")
+async def get_bot_thread(
+    bot_id: str,
+    request: Request,
+    store: SessionStore = Depends(get_sessions),
+) -> dict:
+    """The bot's one endless thread, resolved and created if it has none.
+
+    The read counterpart of the ``PATCH`` below. ``GET /bots`` already carries
+    ``session_id``, which is all the web sidebar needs: a bot that has never
+    been opened reports ``""`` and the sidebar falls through to its new-chat
+    slot, where the first ``POST /chat/stream`` omits ``session_id`` and lets
+    ``main_session_for_bot`` resolve (and record) the thread.
+
+    A client with no such slot needs the id *before* the first turn. The Chrome
+    side panel opens ``GET /chat/{sid}/events`` up front precisely so a HITL
+    prompt raised on the very first turn is not missed, so it asks here rather
+    than minting a session id of its own — which is what used to give one bot a
+    sibling chat per browser tab.
+    """
+    if bot_id == MAIN_BOT_ID:
+        from ...coordinator import get_service
+
+        svc = get_service()
+        coord = _coordinator_cfg(request)
+        if svc is not None and coord is not None and coord.enabled:
+            sid = await asyncio.to_thread(svc.ensure_session)
+            return {"session_id": sid, "project_id": None}
+        # Coordinator disabled: unprojected chats have no single owner, so
+        # adopt the most recent one — the same fallback the web sidebar's
+        # `threadIdOf` applies to its synthesized "main" row.
+        recent = await asyncio.to_thread(store.list, 1, has_project=False)
+        if recent:
+            return {"session_id": recent[0].id, "project_id": None}
+        created = await asyncio.to_thread(store.create)
+        return {"session_id": created.id, "project_id": None}
+
+    pstore = _project_store()
+    project = await asyncio.to_thread(pstore.get, bot_id)
+    if project is None:
+        raise HTTPException(status_code=404, detail="Bot not found")
+    session = await asyncio.to_thread(store.main_session_for_bot, bot_id)
+    return {"session_id": session.id, "project_id": bot_id}
+
+
 @router.patch("/bots/{bot_id}/thread")
 async def set_bot_thread(
     bot_id: str,

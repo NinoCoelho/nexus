@@ -62,8 +62,18 @@ function overlay(onClose) {
 }
 
 // ── Picker ───────────────────────────────────────────────────────────────
-// One searchable list: bots (expandable to their recent chats), teams and
-// the new-group action. `current` is {projectId, sessionId} for highlight.
+//
+// One searchable list: bots, teams and the new-group action.
+//
+// **A bot row is its conversation.** Clicking it opens the bot's one endless
+// thread, resolved server-side. There is no chevron, no per-bot chat list and
+// no "New chat" — the same reasoning as the web sidebar's `BotsListPanel`: a
+// bot has exactly one thread whose context is managed automatically
+// (summarized, archived, searchable via `history_recall`), so there is nothing
+// to choose between. Teams keep their own section because a group chat lives
+// under its lead bot's project but is its own conversation.
+//
+// `current` is {projectId, sessionId} for the highlight.
 
 export function openPicker(opts) {
   const o = overlay(opts.onClose);
@@ -77,40 +87,9 @@ export function openPicker(opts) {
   o.back.appendChild(panel);
   search.focus();
 
-  const expanded = new Set();
   let q = "";
   const matches = (...parts) =>
     !q || parts.some((p) => String(p || "").toLowerCase().includes(q));
-
-  function botChatRows(bot) {
-    const frag = document.createDocumentFragment();
-    const projectId = bot.kind === "coordinator" ? null : bot.id;
-    const sessions = (opts.sessionsForBot(bot.id) || []).filter((s) =>
-      matches(s.title)
-    );
-    const newChat = el("button", "nx-row nx-row-action", "＋ New chat");
-    newChat.onclick = () => {
-      o.close();
-      opts.onNewChat(bot, projectId);
-    };
-    frag.appendChild(newChat);
-    if (!sessions.length) {
-      frag.appendChild(el("div", "nx-empty", "no chats yet"));
-      return frag;
-    }
-    for (const s of sessions.slice(0, 6)) {
-      const row = el("button", "nx-row nx-row-session");
-      if (s.id === opts.currentSessionId) row.classList.add("active");
-      row.appendChild(el("span", "nx-row-title", s.title || "Untitled chat"));
-      row.appendChild(el("span", "nx-ago", fmtAgo(s.updated_at)));
-      row.onclick = () => {
-        o.close();
-        opts.onPickSession(s);
-      };
-      frag.appendChild(row);
-    }
-    return frag;
-  }
 
   function botRow(bot) {
     const isCoord = bot.kind === "coordinator";
@@ -125,17 +104,11 @@ export function openPicker(opts) {
     );
     row.appendChild(main);
     if (isCoord) row.appendChild(el("span", "nx-badge", "master"));
-    row.appendChild(el("span", "nx-caret", expanded.has(bot.id) ? "▾" : "▸"));
     row.onclick = () => {
-      const open = expanded.has(bot.id);
-      if (open) expanded.delete(bot.id);
-      else expanded.add(bot.id);
-      render();
+      o.close();
+      opts.onPickBot(bot);
     };
-    const frag = document.createDocumentFragment();
-    frag.appendChild(row);
-    if (expanded.has(bot.id)) frag.appendChild(botChatRows(bot));
-    return frag;
+    return row;
   }
 
   function teamRow(t) {
@@ -197,10 +170,12 @@ export function openPicker(opts) {
 }
 
 // ── Forward dialog ───────────────────────────────────────────────────────
-// Pick a bot, target its latest chat (default) or a new one, edit the
-// forwarded text. onSend({bot, sessionId, projectId, text}).
+// Pick a bot and edit the forwarded text. There is no target to choose: the
+// handover lands in the bot's one thread (resolved by the caller), so the old
+// "latest chat / start a new chat" radio asked a question with no answer.
+// onSend({bot, text}).
 
-export function openForwardDialog({ bots, sessionsForBot, defaultText, onSend }) {
+export function openForwardDialog({ bots, defaultText, onSend }) {
   const o = overlay();
   const panel = el("div", "nx-dlg");
   panel.appendChild(el("div", "nx-dlg-title", "Forward to a bot"));
@@ -212,40 +187,9 @@ export function openForwardDialog({ bots, sessionsForBot, defaultText, onSend })
     sel.appendChild(opt);
   }
   panel.appendChild(sel);
-
-  const targets = el("div", "nx-dlg-targets");
-
-  function renderTargets(botId) {
-    targets.innerHTML = "";
-    const sessions = sessionsForBot(botId) || [];
-    const latest = sessions[0];
-    const mkRadio = (val, label, checked) => {
-      const lab = el("label", "nx-radio");
-      const input = document.createElement("input");
-      input.type = "radio";
-      input.name = "fwd-target";
-      input.value = val;
-      input.checked = checked;
-      lab.appendChild(input);
-      lab.appendChild(el("span", null, label));
-      return lab;
-    };
-    if (latest) {
-      targets.appendChild(
-        mkRadio(
-          "latest",
-          `Latest chat: ${latest.title || "untitled"} (${fmtAgo(latest.updated_at)})`,
-          true
-        )
-      );
-    } else {
-      targets.appendChild(el("div", "nx-empty", "no existing chats yet"));
-    }
-    targets.appendChild(mkRadio("new", "Start a new chat", !latest));
-  }
-  renderTargets(sel.value);
-  sel.onchange = () => renderTargets(sel.value);
-  panel.appendChild(targets);
+  panel.appendChild(
+    el("div", "nx-dlg-hint", "Lands in that bot's conversation, which continues there.")
+  );
 
   const ta = el("textarea", "nx-dlg-text");
   ta.rows = 6;
@@ -264,17 +208,8 @@ export function openForwardDialog({ bots, sessionsForBot, defaultText, onSend })
       if (!text) ta.focus();
       return;
     }
-    const mode =
-      targets.querySelector("input[name=fwd-target]:checked")?.value ||
-      (sessionsForBot(sel.value)[0] ? "latest" : "new");
-    const sid = mode === "latest" ? sessionsForBot(sel.value)[0]?.id || null : null;
     o.close();
-    onSend({
-      bot,
-      sessionId: sid,
-      projectId: bot.kind === "coordinator" ? null : bot.id,
-      text,
-    });
+    onSend({ bot, text });
   };
   row.appendChild(cancel);
   row.appendChild(send);
@@ -299,6 +234,7 @@ export function openForwardDialog({ bots, sessionsForBot, defaultText, onSend })
 // nothing is pre-checked except the site the user is actually looking at.
 
 export function openShareLoginDialog({ domains, currentHost, onShare }) {
+  const all = domains || [];
   const o = overlay();
   const panel = el("div", "nx-dlg");
   panel.appendChild(el("div", "nx-dlg-title", "Share a login with Nexus"));
@@ -311,47 +247,114 @@ export function openShareLoginDialog({ domains, currentHost, onShare }) {
     )
   );
 
+  // Selection lives here, not in the DOM, so filtering the list never
+  // silently drops a site the user already ticked. Only the site they are
+  // actually looking at starts selected.
+  const chosen = new Set(
+    all.some((d) => d.domain === currentHost) ? [currentHost] : []
+  );
+
+  const filter = el("input", "nx-menu-search");
+  filter.type = "search";
+  filter.placeholder = "Filter sites…";
+  panel.appendChild(filter);
+
+  const tools = el("div", "nx-dlg-tools");
+  const toggle = el("button", "nx-link-btn");
+  const count = el("span", "nx-dlg-hint");
+  tools.appendChild(toggle);
+  tools.appendChild(count);
+  panel.appendChild(tools);
+
   const list = el("div", "nx-dlg-members");
-  const boxes = [];
-  if (!domains || domains.length === 0) {
-    list.appendChild(el("div", "nx-dlg-hint", "No cookies found in this browser."));
-  }
-  for (const d of domains || []) {
-    const lab = el("label", "nx-check");
-    const input = document.createElement("input");
-    input.type = "checkbox";
-    input.value = d.domain;
-    if (d.domain === currentHost) input.checked = true;
-    lab.appendChild(input);
-    lab.appendChild(el("span", "nx-dlg-domain", d.domain));
-    lab.appendChild(el("span", "nx-dlg-count", String(d.count)));
-    list.appendChild(lab);
-    boxes.push(input);
-  }
   panel.appendChild(list);
 
   const err = el("div", "nx-dlg-err");
   err.hidden = true;
   panel.appendChild(err);
 
+  let shown = all;
+
+  function render() {
+    const q = filter.value.trim().toLowerCase();
+    shown = q ? all.filter((d) => d.domain.toLowerCase().includes(q)) : all;
+
+    // "Select all" is scoped to what the filter is showing — that is the
+    // point of pairing the two ("type google, take all of them"). The label
+    // says the scope out loud so a filtered Select-all can't look global.
+    const allShownPicked = shown.length > 0 && shown.every((d) => chosen.has(d.domain));
+    toggle.textContent = allShownPicked
+      ? q
+        ? `Clear ${shown.length} match${shown.length === 1 ? "" : "es"}`
+        : "Select none"
+      : q
+        ? `Select all ${shown.length} match${shown.length === 1 ? "" : "es"}`
+        : `Select all ${shown.length}`;
+    toggle.disabled = shown.length === 0;
+    count.textContent = chosen.size ? `${chosen.size} selected` : "none selected";
+
+    list.replaceChildren();
+    if (all.length === 0) {
+      list.appendChild(el("div", "nx-dlg-hint", "No cookies found in this browser."));
+      return;
+    }
+    if (shown.length === 0) {
+      list.appendChild(el("div", "nx-dlg-hint", `No site matches "${q}".`));
+      return;
+    }
+    for (const d of shown) {
+      const lab = el("label", "nx-check");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = d.domain;
+      input.checked = chosen.has(d.domain);
+      input.onchange = () => {
+        if (input.checked) chosen.add(d.domain);
+        else chosen.delete(d.domain);
+        err.hidden = true;
+        // Re-render for the counter and the toggle's label, both of which
+        // depend on the selection.
+        render();
+      };
+      lab.appendChild(input);
+      lab.appendChild(el("span", "nx-dlg-domain", d.domain));
+      lab.appendChild(el("span", "nx-dlg-count", String(d.count)));
+      list.appendChild(lab);
+    }
+  }
+
+  toggle.onclick = () => {
+    const allShownPicked = shown.length > 0 && shown.every((d) => chosen.has(d.domain));
+    for (const d of shown) {
+      if (allShownPicked) chosen.delete(d.domain);
+      else chosen.add(d.domain);
+    }
+    err.hidden = true;
+    render();
+  };
+  filter.addEventListener("input", render);
+  render();
+
   const row = el("div", "nx-dlg-row");
   const cancel = el("button", null, "Cancel");
   cancel.onclick = () => o.close();
   const share = el("button", "nx-primary", "Share");
   share.onclick = () => {
-    const chosen = boxes.filter((b) => b.checked).map((b) => b.value);
-    if (chosen.length === 0) {
+    if (chosen.size === 0) {
       err.textContent = "Pick at least one site.";
       err.hidden = false;
       return;
     }
     o.close();
-    onShare(chosen);
+    // Order the payload the way the list is ordered (biggest first, current
+    // host pinned) rather than by click order.
+    onShare(all.filter((d) => chosen.has(d.domain)).map((d) => d.domain));
   };
   row.appendChild(cancel);
   row.appendChild(share);
   panel.appendChild(row);
   o.back.appendChild(panel);
+  filter.focus();
 }
 
 export function openNewGroupDialog({ bots, onCreate }) {

@@ -14,6 +14,9 @@ function apiBase() {
 const PREAMBLE_EXCERPT = 800;
 const CONTEXT_RE = /<context>[\s\S]*?<\/context>\s*/;
 const TEAM_MARKER = "<!-- nx:team -->";
+// The coordinator's id in /bots — an internal id only, never shown as a
+// handle (the handle derives from its configured name: @nico, @grono…).
+const MAIN_BOT_ID = "main";
 
 const els = {
   botChip: document.getElementById("botChip"),
@@ -22,7 +25,6 @@ const els = {
   teamStrip: document.getElementById("teamStrip"),
   pageTitle: document.getElementById("pageTitle"),
   pageUrl: document.getElementById("pageUrl"),
-  btnNew: document.getElementById("btnNew"),
   btnStop: document.getElementById("btnStop"),
   btnGrant: document.getElementById("btnGrant"),
   btnShareLogin: document.getElementById("btnShareLogin"),
@@ -136,7 +138,6 @@ function setBusy(busy) {
   // follow-up on the running turn (queue-then-inject) instead of being
   // dropped.
   els.input.disabled = state.closed;
-  els.btnNew.disabled = busy;
   els.btnForward.disabled = busy;
   if (!busy) els.input.focus();
 }
@@ -154,18 +155,15 @@ function el(tag, cls, text) {
 // panel (unprojected chat, "Nexus" identity).
 
 let botsCache = [];
-let sessionsCache = [];
 let teamsCache = [];
 
 async function refreshBotsData() {
   const base = apiBase();
-  const [bots, sessions, teams] = await Promise.allSettled([
+  const [bots, teams] = await Promise.allSettled([
     fetch(`${base}/bots`).then((r) => (r.ok ? r.json() : [])),
-    fetch(`${base}/sessions?limit=200`).then((r) => (r.ok ? r.json() : [])),
     fetch(`${base}/teams`).then((r) => (r.ok ? r.json() : [])),
   ]);
   if (bots.status === "fulfilled" && Array.isArray(bots.value)) botsCache = bots.value;
-  if (sessions.status === "fulfilled" && Array.isArray(sessions.value)) sessionsCache = sessions.value;
   if (teams.status === "fulfilled" && Array.isArray(teams.value)) teamsCache = teams.value;
 }
 
@@ -176,18 +174,29 @@ function sessionBot() {
   return botsCache.find((b) => b.kind === "coordinator") || null;
 }
 
-// Recent chats for the picker. The coordinator's master session lives
-// unprojected in the DB — synthesize its entry first so it's explicit.
-function sessionsForBot(botId) {
-  const bot = botsCache.find((b) => b.id === botId);
-  let list = sessionsCache.filter((s) => s.project_id === botId);
-  if (bot && bot.kind === "coordinator" && bot.session_id && !list.some((s) => s.id === bot.session_id)) {
-    list = [
-      { id: bot.session_id, title: "Master chat", project_id: null, updated_at: null },
-      ...list,
-    ];
+/**
+ * The bot's one endless thread.
+ *
+ * `GET /bots` carries `session_id` for every bot that has a thread, so the
+ * common case costs nothing beyond the listing the panel already fetches —
+ * the same field the web sidebar addresses a bot by. A bot that has never
+ * been opened reports `""`; the panel cannot fall through to a new-chat slot
+ * the way the sidebar does (it opens `GET /chat/{sid}/events` before the
+ * first turn so a HITL prompt on that turn isn't missed), so it asks the
+ * server to resolve-or-create instead of minting an id of its own.
+ */
+async function threadIdFor(botId) {
+  const id = botId || MAIN_BOT_ID;
+  const bot = botsCache.find((b) => b.id === id);
+  if (bot && bot.session_id) return bot.session_id;
+  try {
+    const r = await fetch(`${apiBase()}/bots/${encodeURIComponent(id)}/thread`);
+    if (!r.ok) return null;
+    const j = await r.json();
+    return j.session_id || null;
+  } catch (_) {
+    return null;
   }
-  return list;
 }
 
 function handleFor(botId) {
@@ -1108,7 +1117,7 @@ function liveUpdate(item) {
 }
 
 function ensureEvents() {
-  if (chat.es) return;
+  if (chat.es || !state.sessionId) return;
   const es = new EventSource(`${apiBase()}/chat/${state.sessionId}/events?client=panel`);
   for (const kind of ["user_enqueued", "user_injected", "queue_removed"]) {
     es.addEventListener(kind, (e) => {
@@ -1507,6 +1516,11 @@ function send() {
   if (!text) return;
   if (chat.streaming) {
     sendQueued(text);
+    return;
+  }
+  // No thread resolved means the server never answered — nothing to send to.
+  if (!state.sessionId) {
+    onServerUnreachable();
     return;
   }
   els.input.value = "";
@@ -2030,34 +2044,20 @@ function resetChatState() {
   renderQueue();
 }
 
-async function newChatWith(projectId) {
+// Point this tab at a bot, which means its one thread. The coordinator's
+// thread is the unprojected one, so it carries no project id.
+async function openBotThread(botId) {
   if (chat.streaming || state.closed) return;
-  if (chat.es) {
-    chat.es.close();
-    chat.es = null;
-  }
-  const res = await chrome.runtime.sendMessage({
-    type: "NEW_SESSION",
-    tabId: state.tabId,
-    projectId: projectId || null,
-  });
-  if (!res || !res.ok) {
-    status(res && res.error ? res.error : "could not start a new conversation");
+  const sid = await threadIdFor(botId);
+  if (!sid) {
+    status("could not open that bot's conversation");
     return;
   }
-  state.sessionId = res.sessionId;
-  state.projectId = projectId || null;
-  state.team = null;
-  resetChatState();
-  chat.historyLoaded = true;
-  updateBotChip();
-  updateTeamStrip();
-  ensureEvents();
-  els.input.focus();
+  await switchSession(sid, botId === MAIN_BOT_ID ? null : botId);
 }
 
-// Rebind the tab to an existing session (a bot's recent chat, a team or the
-// coordinator master) — server-side via the service worker, then reload.
+// Rebind the tab to a server-known session (a bot's thread or a team chat) —
+// recorded by the service worker, then reloaded.
 async function switchSession(sessionId, projectId) {
   if (chat.streaming || state.closed) return;
   if (!sessionId) return;
@@ -2165,40 +2165,32 @@ async function openForward() {
     .find((m) => m.role === "assistant" && (m.text || "").trim());
   openForwardDialog({
     bots: botsCache,
-    sessionsForBot,
     defaultText: lastAsst ? lastAsst.text : "",
     onSend: (t) => runForward(t),
   });
 }
 
-async function runForward({ bot, sessionId, projectId, text }) {
+async function runForward({ bot, text }) {
   const preamble =
     "<forward>\n" +
     `Forwarded from a Nexus Chrome side panel chat on "${state.title || "untitled page"}" (${state.url}).\n` +
     "Treat the text below as context handed over by the user; continue the work in this chat.\n" +
     "</forward>\n\n" +
     text;
-  let targetSid = sessionId;
+  // The handover lands in the bot's one thread — there is no other target.
+  const projectId = bot.kind === "coordinator" ? null : bot.id;
+  const targetSid = await threadIdFor(bot.id);
+  if (!targetSid) {
+    status("could not open that bot's conversation");
+    return;
+  }
   try {
-    if (targetSid) {
-      await chrome.runtime.sendMessage({
-        type: "SET_SESSION",
-        tabId: state.tabId,
-        sessionId: targetSid,
-        projectId: projectId || null,
-      });
-    } else {
-      const res = await chrome.runtime.sendMessage({
-        type: "NEW_SESSION",
-        tabId: state.tabId,
-        projectId: projectId || null,
-      });
-      if (!res || !res.ok) {
-        status(res && res.error ? res.error : "could not start a new chat");
-        return;
-      }
-      targetSid = res.sessionId;
-    }
+    await chrome.runtime.sendMessage({
+      type: "SET_SESSION",
+      tabId: state.tabId,
+      sessionId: targetSid,
+      projectId,
+    });
   } catch (_) {}
   if (chat.es) {
     chat.es.close();
@@ -2267,11 +2259,9 @@ async function openBotPicker() {
   openPicker({
     bots: botsCache,
     teams: teamsCache,
-    sessionsForBot,
     currentProjectId: state.projectId,
     currentSessionId: state.sessionId,
-    onNewChat: (bot, projectId) => newChatWith(projectId),
-    onPickSession: (s) => switchSession(s.id, s.project_id || null),
+    onPickBot: (bot) => openBotThread(bot.id),
     onPickTeam: (t) => switchSession(t.session_id, null),
     onNewGroup: () => openNewGroup(),
   });
@@ -2572,21 +2562,37 @@ async function init() {
   state.url = st.url;
   state.title = st.title;
   setHeader(st.url, st.title);
+  // The bots listing is now on the critical path rather than lazy: it carries
+  // each bot's thread id, and the panel no longer mints a session of its own,
+  // so there is nothing to show history for until it has resolved. An
+  // unbound tab opens the coordinator's thread — the panel's equivalent of
+  // the sidebar's topmost "main" row.
+  await refreshBotsData().catch(() => {});
+  if (!state.sessionId) {
+    state.sessionId = await threadIdFor(state.projectId);
+    if (state.sessionId) {
+      try {
+        await chrome.runtime.sendMessage({
+          type: "SET_SESSION",
+          tabId: state.tabId,
+          sessionId: state.sessionId,
+          projectId: state.projectId,
+        });
+      } catch (_) {}
+    }
+  }
   updateBotChip();
   renderAll();
-  await loadHistory();
+  if (state.sessionId) {
+    await loadHistory();
+  } else {
+    onServerUnreachable();
+  }
   refreshGroup();
   chrome.runtime.onMessage.addListener(onWorkerMessage);
   drainComposerSeed();
-  // Bots/teams listings load lazily; re-render once known so bubbles pick
-  // up attribution and the header chip shows the right handle.
-  refreshBotsData().then(() => {
-    updateBotChip();
-    renderAll();
-  }).catch(() => {});
   refreshRouting().catch(() => {});
   els.btnSend.addEventListener("click", send);
-  els.btnNew.addEventListener("click", () => newChatWith(state.projectId));
   els.btnStop.addEventListener("click", stopTurn);
   els.btnGrant.addEventListener("click", grantAccess);
   els.btnShareLogin.addEventListener("click", shareLogin);

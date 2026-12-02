@@ -1291,9 +1291,6 @@ details.think[open] summary::before { transform: rotate(90deg); }
 .nx-dlg-select:focus,
 .nx-dlg-input:focus { outline: none; border-color: var(--accent-lo); }
 
-.nx-dlg-targets { display: flex; flex-direction: column; gap: 4px; }
-
-.nx-radio,
 .nx-check {
   display: flex;
   align-items: center;
@@ -1365,5 +1362,27 @@ details.think[open] summary::before { transform: rotate(90deg); }
   overflow-y: auto;
   gap: 2px;
 }
+
+/* Share-login: the filter's companion row — bulk toggle on the left, live
+   selection count on the right, so a filtered "Select all" reads honestly. */
+.nx-dlg-tools {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.nx-link-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 11.5px;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.nx-link-btn:hover:not(:disabled) { color: var(--accent-hi); text-decoration: underline; }
+.nx-link-btn:disabled { color: var(--fg-faint); cursor: default; }
 
 .nx-dlg-err { color: var(--bad); font-size: 12px; }
