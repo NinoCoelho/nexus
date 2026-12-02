@@ -291,6 +291,7 @@ def _quarantine_db(db_path: Any) -> None:
     """Rename a corrupt SQLite DB (plus -wal/-shm) aside so a fresh one is
     recreated. Syncthing-synced WAL files made this the #1 bootstrap killer."""
     from datetime import datetime as _dt
+    import sys
 
     ts = _dt.now().strftime("%Y%m%d-%H%M%S")
     for suffix in ("", "-wal", "-shm"):
@@ -299,11 +300,23 @@ def _quarantine_db(db_path: Any) -> None:
             continue
         try:
             p.rename(p.with_name(f"{p.name}.corrupt-{ts}"))
-        except OSError:
+        except OSError as e:
+            log.warning("quarantine rename failed for %s: %s", p.name, e)
+            # On Windows a held lock makes rename fail; try unlink, then
+            # fall back to a unique name so the next attempt doesn't collide.
             try:
                 p.unlink(missing_ok=True)
-            except OSError:
-                pass
+            except OSError as e2:
+                log.warning("quarantine unlink also failed for %s: %s", p.name, e2)
+                if sys.platform == "win32":
+                    # Uniquely-named fallback so we don't retry the same locked file
+                    import uuid
+                    fallback = p.with_name(f"{p.name}.locked-{uuid.uuid4().hex[:8]}")
+                    try:
+                        p.rename(fallback)
+                        log.info("quarantined %s to %s", p.name, fallback.name)
+                    except OSError as e3:
+                        log.error("all quarantine attempts failed for %s: %s", p.name, e3)
 
 
 def _open_heartbeat_store(cls: Any, db_path: Path, label: str) -> Any:
@@ -314,6 +327,35 @@ def _open_heartbeat_store(cls: Any, db_path: Path, label: str) -> Any:
 
     last_exc: Exception | None = None
     for attempt in range(3):
+        # Pre-validate the file with a throwaway connection that we properly
+        # close, so the handle is ours to release before quarantining. Without
+        # this, loom's HeartbeatStore.__init__ leaves self._db open and
+        # unreferenced when the PRAGMA raises, and on Windows the file lock
+        # persists — making quarantine fail silently and the scheduler stay dead.
+        if db_path.exists():
+            conn = None
+            try:
+                conn = sqlite3.connect(db_path, timeout=5.0)
+                conn.execute("PRAGMA quick_check").fetchone()
+            except sqlite3.DatabaseError as pre_exc:
+                log.warning(
+                    "heartbeat %s store pre-validation failed (%s) — quarantining",
+                    label, pre_exc,
+                )
+                if conn:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+                _quarantine_db(db_path)
+                continue
+            finally:
+                if conn:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+
         try:
             return cls(db_path)
         except sqlite3.DatabaseError as exc:
