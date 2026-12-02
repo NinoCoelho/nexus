@@ -1,14 +1,18 @@
 /**
- * MobileTabBar — bottom navigation for small screens. Must mirror the main
- * nav exactly: Bots, Apps, Vault, Calendar, Kanban, Workflows (+ menu
- * drawer). Kanban was missing, so a main-nav view was unreachable on mobile
- * except through the drawer. App-database selection happens inside the Apps
- * view, not as tabs.
+ * MobileTabBar — bottom navigation for small screens. Mirrors the main nav:
+ * Bots, Apps, Vault, Workflows (+ menu drawer). App-database selection
+ * happens inside the Apps view, not as tabs.
+ *
+ * Boards and Calendars are not tabs, for the same reason they are no longer
+ * nav entries: they are filters on the vault (the chip row in the drawer's
+ * Vault section), not separate stores. Their routes still exist, and the
+ * Vault tab stays lit while you are on one — otherwise opening a board would
+ * silently un-highlight every tab.
  */
 
 import type { ComponentType } from "react";
 import {
-  IconCalendar, IconVault, IconWorkflow, IconDatabase, IconBot, IconKanban,
+  IconVault, IconWorkflow, IconDatabase, IconBot,
 } from "./Sidebar/icons";
 import type { AnyView } from "../routes";
 
@@ -18,12 +22,21 @@ interface Props {
   onOpenDrawer: () => void;
 }
 
-const TABS: ReadonlyArray<{ id: AnyView; label: string; Icon: ComponentType }> = [
+const TABS: ReadonlyArray<{
+  id: AnyView;
+  label: string;
+  Icon: ComponentType;
+  /** Extra routes this tab owns (Vault covers boards and calendars). */
+  alsoActiveFor?: ReadonlySet<AnyView>;
+}> = [
   { id: "bots", label: "Bots", Icon: IconBot },
   { id: "apps", label: "Apps", Icon: IconDatabase },
-  { id: "vault", label: "Vault", Icon: IconVault },
-  { id: "calendar", label: "Calendar", Icon: IconCalendar },
-  { id: "kanban", label: "Boards", Icon: IconKanban },
+  {
+    id: "vault",
+    label: "Vault",
+    Icon: IconVault,
+    alsoActiveFor: new Set<AnyView>(["kanban", "calendar"]),
+  },
   { id: "workflows", label: "Flows", Icon: IconWorkflow },
 ];
 
@@ -42,19 +55,22 @@ export default function MobileTabBar({ view, onViewChange, onOpenDrawer }: Props
         </svg>
         <span>Menu</span>
       </button>
-      {TABS.map(({ id, label, Icon }) => (
+      {TABS.map(({ id, label, Icon, alsoActiveFor }) => {
+        const active = view === id || !!alsoActiveFor?.has(view);
+        return (
         <button
           key={id}
           type="button"
           aria-label={label}
-          aria-current={view === id ? "page" : undefined}
-          className={view === id ? "is-active" : undefined}
+          aria-current={active ? "page" : undefined}
+          className={active ? "is-active" : undefined}
           onClick={() => onViewChange(id)}
         >
           <Icon />
           <span>{label}</span>
         </button>
-      ))}
+        );
+      })}
     </nav>
   );
 }

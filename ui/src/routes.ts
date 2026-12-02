@@ -13,10 +13,20 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-/** Views reachable from the main nav. `bots` replaces the old chat/projects
- * pair — every conversation lives on a bot (the coordinator "main" bot owns
+/**
+ * Addressable top-level views. `bots` replaces the old chat/projects pair —
+ * every conversation lives on a bot (the coordinator "main" bot owns
  * unprojected chats). The legacy `chat`/`projects` ids still resolve via
- * LEGACY_MAP so old links keep working. */
+ * LEGACY_MAP so old links keep working.
+ *
+ * Not all of these are *nav entries*: `kanban` and `calendar` are listings of
+ * the same markdown store as `vault` (files carrying `kanban-plugin:` /
+ * `calendar-plugin:` frontmatter), so the nav shows one "Vault" entry and the
+ * sidebar's chip row picks between the three. They stay separate routes
+ * because `#/kanban/<path>` and `#/calendar/<path>` are shared links, and
+ * because the vault editor hands calendars off to the Calendar editor by
+ * navigating to one.
+ */
 export type View = "bots" | "apps" | "vault" | "calendar" | "kanban" | "workflows";
 
 /** Advanced area views — reachable via `#/advanced/<area>` and the

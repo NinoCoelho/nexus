@@ -923,24 +923,18 @@ export default function App() {
               />
             </KeepMounted>
           </div>
+          {/* Boards. Same renderer as the Vault pane — a board *is* a vault
+              file, and VaultEditorPanel already dispatches on its
+              `kanban-plugin:` frontmatter. This used to wrap that in a
+              bespoke header and empty state, which is how one store ended up
+              looking like two features. */}
           <div className="view-pane" style={{ display: view === "kanban" ? "flex" : "none" }}>
             <KeepMounted active={view === "kanban"}>
-              {kanbanSelectedPath ? (
-                <VaultView selectedPath={kanbanSelectedPath} {...vaultViewCommon} />
-              ) : (
-                <div className="view-pane-col">
-                  <div className="view-head">
-                    <h2 className="view-title">Kanban</h2>
-                    <p className="view-sub">Boards are vault markdown files with kanban-plugin frontmatter</p>
-                  </div>
-                  <div className="view-body">
-                    <div className="view-empty">
-                      <p>No board selected</p>
-                      <p className="view-empty-hint">Pick a board on the left</p>
-                    </div>
-                  </div>
-                </div>
-              )}
+              <VaultView
+                selectedPath={kanbanSelectedPath}
+                emptyHint="Pick a board on the left — boards are vault files with kanban-plugin frontmatter."
+                {...vaultViewCommon}
+              />
             </KeepMounted>
           </div>
           <div className="view-pane" style={{ display: view === "apps" ? "flex" : "none" }}>

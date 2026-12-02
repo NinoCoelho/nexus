@@ -13,13 +13,19 @@ interface Props {
   onCancelDownload?: (taskId: string) => void;
 }
 
-const TYPE_META: Record<string, { icon: string; view: string }> = {
-  chat_turn: { icon: "\u{1F4AC}", view: "chat" },
-  terminal: { icon: "\u2328\uFE0F", view: "chat" },
-  subagent: { icon: "\u{1F916}", view: "chat" },
-  dream: { icon: "\u{1F4A4}", view: "dream" },
-  heartbeat: { icon: "\u{1F493}", view: "heartbeat" },
-  calendar: { icon: "\u{1F4C5}", view: "calendar" },
+/**
+ * Per-job-type glyph. There used to be a `view` field here too, but nothing
+ * read it \u2014 `App.handleGoToJob` re-derives the destination from the job type,
+ * so the table was quietly claiming to own routing it did not own (its
+ * `calendar: "calendar"` entry never took effect).
+ */
+const TYPE_META: Record<string, { icon: string }> = {
+  chat_turn: { icon: "\u{1F4AC}" },
+  terminal: { icon: "\u2328\uFE0F" },
+  subagent: { icon: "\u{1F916}" },
+  dream: { icon: "\u{1F4A4}" },
+  heartbeat: { icon: "\u{1F493}" },
+  calendar: { icon: "\u{1F4C5}" },
 };
 
 function formatElapsed(seconds: number): string {
@@ -95,7 +101,7 @@ export default function GlobalSpinner({
             <>
               <div className="gs-dropdown-header">Running tasks</div>
               {jobs.map((job) => {
-                const meta = TYPE_META[job.type] ?? { icon: "\u2699\uFE0F", view: "" };
+                const meta = TYPE_META[job.type] ?? { icon: "\u2699\uFE0F" };
                 const elapsed = Math.max(0, now - job.started_at + tick * 0);
                 const elapsedStr = formatElapsed(elapsed);
                 return (

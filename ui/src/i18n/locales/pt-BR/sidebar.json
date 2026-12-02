@@ -16,6 +16,11 @@
     "vault": "Vault",
     "graph": "Conhecimento"
   },
+  "vaultKinds": {
+    "files": "Arquivos",
+    "boards": "Quadros",
+    "calendars": "Calendários"
+  },
   "session": {
     "downloadedFile": "{{filename}} baixado",
     "downloadFailed": "Falha ao baixar",

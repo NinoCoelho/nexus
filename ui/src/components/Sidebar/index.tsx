@@ -4,11 +4,19 @@
  *
  * Layout: an always-visible Bots list (coordinator "main" + every bot,
  * each row opening its chat or workspace) above the content nav (Apps,
- * Vault, Calendar, Kanban, Workflows). The per-view list panels (vault
- * tree, app databases, boards, calendars, workflow files, pinned chats)
- * render below the nav for the active view. Advanced views (knowledge/
- * heartbeat/dream) live behind #/advanced/* routes and the Settings
- * drawer — not here.
+ * Vault, Workflows). The per-view list panels (vault tree, app databases,
+ * boards, calendars, workflow files, pinned chats) render below the nav for
+ * the active view. Advanced views (knowledge/heartbeat/dream) live behind
+ * #/advanced/* routes and the Settings drawer — not here.
+ *
+ * **Boards and Calendars are filters on Vault, not nav entries.** They were
+ * top-level views, but a board is a markdown file with `kanban-plugin:` in
+ * its frontmatter and a calendar is one with `calendar-plugin:` — the same
+ * store the Vault view reads, dispatched on by the same editor. Three nav
+ * entries for one store taught the wrong model and tripled the ways to
+ * arrive at the same file. They remain distinct *routes* (`#/kanban/<path>`,
+ * `#/calendar/<path>`) so existing links and the editor's calendar hand-off
+ * keep working; the chip row below just moves where you pick between them.
  */
 
 import React, { memo, useEffect, useRef, useState } from "react";
@@ -27,8 +35,7 @@ import VaultTreePanel from "../VaultTreePanel";
 import WorkflowListPanel from "../WorkflowListPanel";
 import BotsListPanel from "./BotsListPanel";
 import type { BotActivityState } from "../../hooks/useBotActivity";
-import KanbanListPanel from "./KanbanListPanel";
-import CalendarListPanel from "./CalendarListPanel";
+import VaultKindPanel from "./VaultKindPanel";
 import AppsListPanel from "./AppsListPanel";
 import { IconCalendar, IconVault, IconKanban, IconWorkflow, IconCollapse, IconDatabase, IconUpdate } from "./icons";
 import PinnedPanel from "./PinnedPanel";
@@ -41,6 +48,9 @@ import { useSessionActions } from "./useSessionActions";
 import { BrandMark } from "../BrandMark";
 import type { AnyView } from "../../routes";
 import "../Sidebar.css";
+
+/** The three routes that live under the single "Vault" nav entry. */
+const VAULT_VIEWS: ReadonlySet<AnyView> = new Set<AnyView>(["vault", "kanban", "calendar"]);
 
 interface Props {
   view: AnyView;
@@ -113,12 +123,19 @@ function Sidebar({
   onCalendarSelect,
 }: Props) {
   const { t } = useTranslation("sidebar");
+  // Vault owns three routes (files / boards / calendars) behind one entry, so
+  // its row stays lit for all of them — see the module docstring.
   const NAV_ITEMS = [
-    { id: "apps" as const,     label: t("sidebar:viewNames.apps"),     Icon: IconDatabase },
-    { id: "vault" as const,    label: t("sidebar:viewNames.vault"),    Icon: IconVault },
-    { id: "calendar" as const, label: t("sidebar:viewNames.calendar"), Icon: IconCalendar },
-    { id: "kanban" as const,   label: t("sidebar:viewNames.kanban"),   Icon: IconKanban },
-    { id: "workflows" as const, label: "Workflows",                    Icon: IconWorkflow },
+    { id: "apps" as const,      label: t("sidebar:viewNames.apps"),  Icon: IconDatabase },
+    { id: "vault" as const,     label: t("sidebar:viewNames.vault"), Icon: IconVault, alsoActiveFor: VAULT_VIEWS },
+    { id: "workflows" as const, label: "Workflows",                  Icon: IconWorkflow },
+  ];
+  // Chip labels name the *listing*, not the old view: inside Vault, "Files"
+  // is the meaningful contrast with Boards and Calendars — "Vault" would be.
+  const VAULT_KINDS = [
+    { view: "vault" as const,    label: t("sidebar:vaultKinds.files"),     Icon: IconVault },
+    { view: "kanban" as const,   label: t("sidebar:vaultKinds.boards"),    Icon: IconKanban },
+    { view: "calendar" as const, label: t("sidebar:vaultKinds.calendars"), Icon: IconCalendar },
   ];
   const toast = useToast();
   const setCollapsed = onCollapsedChange;
@@ -238,11 +255,19 @@ function Sidebar({
     ? [pendingNewSession, ...sessions]
     : sessions;
 
-  const renderNavItems = (items: ReadonlyArray<{ id: AnyView; label: string; Icon: React.ComponentType }>) =>
-    items.map(({ id, label, Icon }) => (
+  const renderNavItems = (
+    items: ReadonlyArray<{
+      id: AnyView;
+      label: string;
+      Icon: React.ComponentType;
+      /** Extra routes this entry owns — see VAULT_VIEWS. */
+      alsoActiveFor?: ReadonlySet<AnyView>;
+    }>,
+  ) =>
+    items.map(({ id, label, Icon, alsoActiveFor }) => (
       <button
         key={id}
-        className={`sidebar-nav-item${view === id ? " sidebar-nav-item--active" : ""}`}
+        className={`sidebar-nav-item${view === id || alsoActiveFor?.has(view) ? " sidebar-nav-item--active" : ""}`}
         onClick={() => onViewChange(id)}
         title={collapsed ? label : undefined}
       >
@@ -361,33 +386,61 @@ function Sidebar({
         />
       )}
 
-      {/* Vault tree — only in Vault view */}
-      {view === "vault" && !collapsed && (
-        <div className="sidebar-section sidebar-vault-section">
-          <VaultTreePanel
-            selectedPath={vaultSelectedPath}
-            onSelectPath={onVaultSelectPath}
-            openPath={vaultOpenPath}
-            onOpenPathHandled={onVaultOpenPathHandled}
-            onDispatchToChat={onDispatchToChat}
-            onViewEntityGraph={onViewEntityGraph}
-            onVisualizeFolderGraph={onVisualizeFolderGraph}
-          />
-        </div>
-      )}
+      {/* Vault — one section for files, boards and calendars. The chip row
+          switches which listing (and therefore which route) is active; the
+          main pane follows. */}
+      {VAULT_VIEWS.has(view) && !collapsed && (
+        <>
+          <div className="sidebar-section sidebar-kind-section">
+            <div className="sidebar-kind-tabs" role="tablist" aria-label="Vault listing">
+              {VAULT_KINDS.map(({ view: v, label, Icon }) => (
+                <button
+                  key={v}
+                  role="tab"
+                  aria-selected={view === v}
+                  className={`sidebar-kind-tab${view === v ? " sidebar-kind-tab--active" : ""}`}
+                  onClick={() => onViewChange(v)}
+                  title={`${label} — all in the same vault`}
+                >
+                  <Icon />
+                  <span>{label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
 
-      {/* Calendars — only in Calendar view */}
-      {view === "calendar" && !collapsed && onCalendarSelect && (
-        <CalendarListPanel
-          selectedPath={calendarSelectedPath}
-          onSelect={onCalendarSelect}
-          refreshKey={sessionsRevision}
-        />
-      )}
+          {view === "vault" && (
+            <div className="sidebar-section sidebar-vault-section">
+              <VaultTreePanel
+                selectedPath={vaultSelectedPath}
+                onSelectPath={onVaultSelectPath}
+                openPath={vaultOpenPath}
+                onOpenPathHandled={onVaultOpenPathHandled}
+                onDispatchToChat={onDispatchToChat}
+                onViewEntityGraph={onViewEntityGraph}
+                onVisualizeFolderGraph={onVisualizeFolderGraph}
+              />
+            </div>
+          )}
 
-      {/* Kanban boards — only in Kanban view */}
-      {view === "kanban" && !collapsed && onKanbanOpen && (
-        <KanbanListPanel selectedPath={kanbanSelectedPath} onOpen={onKanbanOpen} />
+          {view === "kanban" && onKanbanOpen && (
+            <VaultKindPanel
+              kind="boards"
+              selectedPath={kanbanSelectedPath}
+              onOpen={onKanbanOpen}
+              refreshKey={sessionsRevision}
+            />
+          )}
+
+          {view === "calendar" && onCalendarSelect && (
+            <VaultKindPanel
+              kind="calendars"
+              selectedPath={calendarSelectedPath}
+              onOpen={onCalendarSelect}
+              refreshKey={sessionsRevision}
+            />
+          )}
+        </>
       )}
 
       {/* Workflow list — only in Workflows view */}

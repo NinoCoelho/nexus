@@ -25,9 +25,11 @@ interface VaultViewProps {
    *  RelatedRowsPanel and any future drill-down. */
   onOpenTable?: (path: string) => void;
   onOpenWorkflow?: (path: string) => void;
+  /** Nothing-selected copy, so the Boards filter doesn't say "pick a file". */
+  emptyHint?: string;
 }
 
-export default function VaultView({ selectedPath, onDispatchToChat, onOpenInChat, onNavigateToSession, onViewEntityGraph, onOpenCalendar, onOpenInVault, onOpenTable, onOpenWorkflow }: VaultViewProps) {
+export default function VaultView({ selectedPath, onDispatchToChat, onOpenInChat, onNavigateToSession, onViewEntityGraph, onOpenCalendar, onOpenInVault, onOpenTable, onOpenWorkflow, emptyHint }: VaultViewProps) {
   return (
     <div className="vault-view vault-view--editor-only">
       <VaultEditorPanel
@@ -40,6 +42,7 @@ export default function VaultView({ selectedPath, onDispatchToChat, onOpenInChat
         onOpenInVault={onOpenInVault}
         onOpenTable={onOpenTable}
         onOpenWorkflow={onOpenWorkflow}
+        emptyHint={emptyHint}
       />
     </div>
   );

@@ -81,9 +81,17 @@ interface VaultEditorPanelProps {
   onOpenTable?: (path: string) => void;
   /** Navigate to the Workflows view with the given vault path selected. */
   onOpenWorkflow?: (path: string) => void;
+  /**
+   * Replaces the "pick a file" line when nothing is selected.
+   *
+   * The same panel serves every vault surface (files, boards, calendars), so
+   * the nothing-selected copy has to be able to name what the sidebar is
+   * actually listing — otherwise the Boards filter tells you to pick a *file*.
+   */
+  emptyHint?: string;
 }
 
-export default function VaultEditorPanel({ selectedPath, onOpenInChat, onNavigateToSession, onViewEntityGraph, onOpenCalendar, onOpenInVault, onOpenTable, onOpenWorkflow }: VaultEditorPanelProps) {
+export default function VaultEditorPanel({ selectedPath, onOpenInChat, onNavigateToSession, onViewEntityGraph, onOpenCalendar, onOpenInVault, onOpenTable, onOpenWorkflow, emptyHint }: VaultEditorPanelProps) {
   const { t } = useTranslation("vault");
   const [content, setContent] = useState("");
   const [fileSize, setFileSize] = useState<number | undefined>(undefined);
@@ -264,7 +272,7 @@ export default function VaultEditorPanel({ selectedPath, onOpenInChat, onNavigat
             <path d="M4 2h8l4 4v12a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" />
             <polyline points="12 2 12 6 16 6" />
           </svg>
-          <p>{t("vault:empty")}&nbsp;<span className="vault-empty-plus">+</span></p>
+          <p>{emptyHint ?? <>{t("vault:empty")}&nbsp;<span className="vault-empty-plus">+</span></>}</p>
         </div>
       ) : (
         <>
