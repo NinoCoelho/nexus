@@ -485,6 +485,23 @@ class ChatTurnRunner:
                         )
                     except Exception:
                         log.exception("bump_usage failed")
+
+                    # Record cost for model routing analytics
+                    try:
+                        from ...routing import CostTracker
+                        from ...home import home_dir
+
+                        cost_db = home_dir() / "routing_costs.db"
+                        tracker = CostTracker(cost_db)
+                        tracker.record_usage(
+                            session_id=self.session_id,
+                            model=usage.get("model") or self.model_id or "",
+                            input_tokens=int(usage.get("input_tokens") or 0),
+                            output_tokens=int(usage.get("output_tokens") or 0),
+                        )
+                    except Exception:
+                        log.debug("cost tracking failed", exc_info=True)
+
                     done_event = dict(event)
                     done_event["model"] = usage.get("model") or self.model_id
                     self._publish(done_event)

@@ -25,6 +25,8 @@ from .config_schema import (  # noqa: F401
     GraphRAGEmbeddingConfig,
     GraphRAGExtractionConfig,
     GraphRAGOntologyConfig,
+    GraphRAGResolutionConfig,
+    GraphRAGConflictConfig,
     GraphRAGConfig,
     SearchProviderEntry,
     SearchConfig,
@@ -48,6 +50,9 @@ from .config_schema import (  # noqa: F401
     ServerConfig,
     PushConfig,
     ApnsSettings,
+    RoutingRule,
+    RoutingFallback,
+    RoutingConfig,
     NexusConfig,
     default_config,
 )
@@ -274,6 +279,22 @@ def _cfg_to_dict(cfg: NexusConfig) -> dict[str, Any]:
                 "team_id": cfg.push.apns.team_id,
                 "bundle_id": cfg.push.apns.bundle_id,
                 "environment": cfg.push.apns.environment,
+            },
+        },
+        "routing": {
+            "mode": cfg.routing.mode,
+            "rules": [
+                {
+                    "name": rule.name,
+                    "match": dict(rule.match),
+                    "model": rule.model,
+                    "priority": rule.priority,
+                    "enabled": rule.enabled,
+                }
+                for rule in cfg.routing.rules
+            ],
+            "fallback": {
+                "model": cfg.routing.fallback.model,
             },
         },
     }
@@ -531,6 +552,19 @@ def _parse(raw: dict[str, Any]) -> NexusConfig:
             int(u) for u in telegram_raw["allowed_user_ids"] if str(u).strip()
         ]
     telegram = TelegramConfig(**telegram_raw)
+    routing_raw = dict(raw.get("routing", {}))
+    routing_rules_raw = routing_raw.pop("rules", []) or []
+    routing_fallback_raw = routing_raw.pop("fallback", {}) or {}
+    routing_rules: list[RoutingRule] = []
+    for rule_data in routing_rules_raw:
+        if isinstance(rule_data, dict):
+            routing_rules.append(RoutingRule(**rule_data))
+    routing_fallback = RoutingFallback(**routing_fallback_raw)
+    routing = RoutingConfig(
+        rules=routing_rules,
+        fallback=routing_fallback,
+        **routing_raw
+    )
     return NexusConfig(
         agent=agent,
         providers=providers,
@@ -552,6 +586,7 @@ def _parse(raw: dict[str, Any]) -> NexusConfig:
         browser=BrowserConfig(**dict(raw.get("browser", {}))),
         server=ServerConfig(**dict(raw.get("server", {}))),
         push=PushConfig(**dict(raw.get("push", {}))),
+        routing=routing,
     )
 
 

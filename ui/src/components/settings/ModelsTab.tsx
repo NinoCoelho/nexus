@@ -3,6 +3,7 @@ import type { Model, Provider, RoutingConfig } from "../../api";
 import LocalModels from "../LocalModels";
 import ModelsSection from "../ModelsSection";
 import ProvidersList from "./ProvidersList";
+import RoutingSection from "./RoutingSection";
 import SettingsSection from "./SettingsSection";
 
 interface Props {
@@ -16,6 +17,8 @@ export default function ModelsTab({ routing, providers, models, onRefresh }: Pro
   const { t } = useTranslation("settings");
   return (
     <>
+      <RoutingSection models={models} />
+
       <SettingsSection
         title={t("settings:modelsTab.cloudProvidersTitle")}
         icon={t("settings:modelsTab.cloudProvidersIcon")}

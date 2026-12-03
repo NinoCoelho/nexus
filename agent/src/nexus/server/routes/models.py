@@ -285,3 +285,205 @@ async def set_model_role(
         import logging
         logging.getLogger(__name__).warning("[graphrag] reinit failed", exc_info=True)
     return {"role": body.role, "model_id": new_id}
+
+
+@router.get("/routing/rules")
+async def get_routing_rules(app_state: dict[str, Any] = Depends(get_app_state)) -> dict[str, Any]:
+    """Get routing mode and all routing rules."""
+    from ...config_file import load as load_cfg
+    cfg = app_state["cfg"] or load_cfg()
+    return {
+        "mode": cfg.routing.mode,
+        "rules": [
+            {
+                "name": rule.name,
+                "match": rule.match,
+                "model": rule.model,
+                "priority": rule.priority,
+                "enabled": rule.enabled,
+            }
+            for rule in cfg.routing.rules
+        ],
+        "fallback": {
+            "model": cfg.routing.fallback.model,
+        },
+    }
+
+
+@router.post("/routing/rules", status_code=status.HTTP_201_CREATED)
+async def create_routing_rule(
+    body: dict[str, Any],
+    app_state: dict[str, Any] = Depends(get_app_state),
+) -> dict[str, Any]:
+    """Create a new routing rule."""
+    from ...config_file import load as load_cfg, save as save_cfg, RoutingRule
+    cfg = app_state["cfg"] or load_cfg()
+
+    # Validate model exists
+    model_id = body.get("model", "")
+    if model_id and not any(m.id == model_id for m in cfg.models):
+        raise HTTPException(404, f"model {model_id!r} not found")
+
+    rule = RoutingRule(
+        name=body.get("name", ""),
+        match=body.get("match", {}),
+        model=model_id,
+        priority=body.get("priority", 0),
+        enabled=body.get("enabled", True),
+    )
+    cfg.routing.rules.append(rule)
+    save_cfg(cfg)
+    app_state["cfg"] = cfg
+
+    return {
+        "name": rule.name,
+        "match": rule.match,
+        "model": rule.model,
+        "priority": rule.priority,
+        "enabled": rule.enabled,
+    }
+
+
+@router.patch("/routing/rules/{index}")
+async def update_routing_rule(
+    index: int,
+    body: dict[str, Any],
+    app_state: dict[str, Any] = Depends(get_app_state),
+) -> dict[str, Any]:
+    """Update an existing routing rule."""
+    from ...config_file import load as load_cfg, save as save_cfg
+    cfg = app_state["cfg"] or load_cfg()
+
+    if index < 0 or index >= len(cfg.routing.rules):
+        raise HTTPException(404, f"rule at index {index} not found")
+
+    rule = cfg.routing.rules[index]
+
+    # Validate model if provided
+    if "model" in body:
+        model_id = body["model"]
+        if model_id and not any(m.id == model_id for m in cfg.models):
+            raise HTTPException(404, f"model {model_id!r} not found")
+        rule.model = model_id
+
+    if "name" in body:
+        rule.name = body["name"]
+    if "match" in body:
+        rule.match = body["match"]
+    if "priority" in body:
+        rule.priority = body["priority"]
+    if "enabled" in body:
+        rule.enabled = body["enabled"]
+
+    save_cfg(cfg)
+    app_state["cfg"] = cfg
+
+    return {
+        "name": rule.name,
+        "match": rule.match,
+        "model": rule.model,
+        "priority": rule.priority,
+        "enabled": rule.enabled,
+    }
+
+
+@router.delete("/routing/rules/{index}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_routing_rule(
+    index: int,
+    app_state: dict[str, Any] = Depends(get_app_state),
+) -> None:
+    """Delete a routing rule."""
+    from ...config_file import load as load_cfg, save as save_cfg
+    cfg = app_state["cfg"] or load_cfg()
+
+    if index < 0 or index >= len(cfg.routing.rules):
+        raise HTTPException(404, f"rule at index {index} not found")
+
+    cfg.routing.rules.pop(index)
+    save_cfg(cfg)
+    app_state["cfg"] = cfg
+
+
+@router.patch("/routing/mode")
+async def set_routing_mode(
+    body: dict[str, Any],
+    app_state: dict[str, Any] = Depends(get_app_state),
+) -> dict[str, Any]:
+    """Set the routing mode."""
+    from ...config_file import load as load_cfg, save as save_cfg
+    cfg = app_state["cfg"] or load_cfg()
+
+    mode = body.get("mode")
+    if mode not in ("user-defined", "auto", "manual"):
+        raise HTTPException(400, "mode must be user-defined, auto, or manual")
+
+    cfg.routing.mode = mode
+    save_cfg(cfg)
+    app_state["cfg"] = cfg
+
+    return {"mode": cfg.routing.mode}
+
+
+@router.post("/routing/test")
+async def test_routing_rules(
+    body: dict[str, Any],
+    app_state: dict[str, Any] = Depends(get_app_state),
+) -> dict[str, Any]:
+    """Test which rule would match a given message."""
+    from ...config_file import load as load_cfg
+    cfg = app_state["cfg"] or load_cfg()
+
+    message = body.get("message", "")
+    context = body.get("context", {})
+
+    # Sort rules by priority (higher first)
+    sorted_rules = sorted(
+        enumerate(cfg.routing.rules),
+        key=lambda x: x[1].priority,
+        reverse=True,
+    )
+
+    # Find first matching rule
+    matched_rule = None
+    matched_index = None
+
+    for index, rule in sorted_rules:
+        if not rule.enabled:
+            continue
+
+        # Simple matching logic - check if all match criteria are satisfied
+        # This is a placeholder - actual routing logic would be more sophisticated
+        all_match = True
+        for key, value in rule.match.items():
+            if key == "message_contains":
+                if value.lower() not in message.lower():
+                    all_match = False
+                    break
+            elif key == "message_length":
+                if len(message) < value:
+                    all_match = False
+                    break
+            elif key in context:
+                if context[key] != value:
+                    all_match = False
+                    break
+
+        if all_match:
+            matched_rule = rule
+            matched_index = index
+            break
+
+    if matched_rule:
+        return {
+            "matched": True,
+            "rule_index": matched_index,
+            "rule_name": matched_rule.name,
+            "model": matched_rule.model,
+        }
+    else:
+        fallback_model = cfg.routing.fallback.model or cfg.agent.default_model
+        return {
+            "matched": False,
+            "model": fallback_model,
+            "reason": "No rules matched, using fallback",
+        }

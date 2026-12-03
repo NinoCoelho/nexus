@@ -908,6 +908,59 @@ class SessionStore(PubSubMixin, QueryMixin):
             )
             self._loom._db.commit()
 
+    def bump_usage_with_cost(
+        self,
+        session_id: str,
+        *,
+        model: str,
+        input_tokens: int = 0,
+        output_tokens: int = 0,
+        tool_calls: int = 0,
+    ) -> tuple[float, float]:
+        """Update token usage and calculate/store costs for this turn.
+
+        This is the preferred method for updating usage after a turn completes.
+        It wraps ``bump_usage`` and additionally calculates and stores the
+        incremental cost based on the model's pricing.
+
+        Args:
+            session_id: The session being updated.
+            model: Model name (required for cost calculation).
+            input_tokens: Input tokens for this turn.
+            output_tokens: Output tokens for this turn.
+            tool_calls: Number of tool calls for this turn.
+
+        Returns:
+            Tuple of (input_cost, output_cost) in USD that were added.
+            Returns (0.0, 0.0) if pricing is unknown or tokens are zero.
+        """
+        # Update token counts via the existing method
+        self.bump_usage(
+            session_id,
+            model=model,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            tool_calls=tool_calls,
+        )
+
+        # Calculate and store costs
+        try:
+            from ...cost_tracker import CostTracker
+
+            tracker = CostTracker(self._db_path)
+            return tracker.update_session_cost(
+                session_id,
+                model=model,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+            )
+        except Exception:
+            log.exception(
+                "cost tracking failed for session %s; usage counts were still updated",
+                session_id,
+            )
+            return 0.0, 0.0
+
     def pause_turn(
         self,
         session_id: str,

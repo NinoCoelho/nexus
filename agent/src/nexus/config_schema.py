@@ -6,7 +6,7 @@ All symbols are re-exported from config_file for backward compatibility.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -620,6 +620,46 @@ class ServerConfig(BaseModel):
     machine_name: str = ""
 
 
+class RoutingRule(BaseModel):
+    """A single routing rule that matches requests to a model.
+
+    Rules are evaluated in priority order (higher first). The first rule
+    whose match criteria are satisfied selects the model for that turn.
+    """
+
+    name: str = ""
+    # Match criteria: dict of key-value pairs to match against turn context.
+    # Empty dict matches everything. Supported keys depend on routing implementation.
+    match: dict[str, Any] = Field(default_factory=dict)
+    # Model id (matches a [[models]] entry) to route to when this rule matches.
+    model: str = ""
+    # Higher priority rules are evaluated first. Ties are broken by definition order.
+    priority: int = 0
+    # Disabled rules are skipped during evaluation.
+    enabled: bool = True
+
+
+class RoutingFallback(BaseModel):
+    """Fallback model selection when no routing rules match."""
+
+    # Model id to use when no rules match. Empty = use agent.default_model.
+    model: str = ""
+
+
+class RoutingConfig(BaseModel):
+    """Model routing configuration.
+
+    Three modes:
+    * ``"user-defined"`` — evaluate routing rules; fall back to default_model.
+    * ``"auto"`` — automatic routing based on model capabilities (future).
+    * ``"manual"`` — always use agent.default_model; ignore rules.
+    """
+
+    mode: Literal["user-defined", "auto", "manual"] = "manual"
+    rules: list[RoutingRule] = Field(default_factory=list)
+    fallback: RoutingFallback = Field(default_factory=RoutingFallback)
+
+
 class NexusConfig(BaseModel):
     agent: AgentConfig = Field(default_factory=AgentConfig)
     providers: dict[str, ProviderConfig] = Field(default_factory=dict)
@@ -641,6 +681,7 @@ class NexusConfig(BaseModel):
     browser: BrowserConfig = Field(default_factory=BrowserConfig)
     server: ServerConfig = Field(default_factory=ServerConfig)
     push: PushConfig = Field(default_factory=PushConfig)
+    routing: RoutingConfig = Field(default_factory=RoutingConfig)
 
 
 # Fresh install starts with providers configured but NO models.

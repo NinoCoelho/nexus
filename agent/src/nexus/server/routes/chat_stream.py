@@ -516,6 +516,48 @@ async def chat_stream_route(
         except Exception:  # noqa: BLE001, S110 — probing must never break a turn
             pass
 
+        # ── Model routing ────────────────────────────────────────────────────
+        # Apply routing rules to select the model for this turn.
+        # Only active when routing mode is not "manual".
+        matched_rule_name: str | None = None
+        try:
+            from ...routing import ModelRouter, RoutingContext
+
+            routing_ctx = RoutingContext(
+                message=req.message,
+                session_id=session.id,
+                project_id=session.project_id,
+                has_attachments=bool(attachment_parts),
+                attachment_types=[
+                    getattr(p, "kind", "")
+                    for p in (attachment_parts or [])
+                    if hasattr(p, "kind")
+                ],
+                history_length=len(pre_turn_history),
+                surface=_surface,
+            )
+
+            router = ModelRouter(
+                rules=[],  # Rules come from config, not passed here
+                default_model=resolved_model_id or "",
+            )
+
+            routed_model, matched_rule_name = router.select_model(
+                routing_ctx, default_model=resolved_model_id or ""
+            )
+
+            # Use routed model if one was selected
+            if routed_model:
+                if matched_rule_name:
+                    log.info(
+                        f"Model routing: rule '{matched_rule_name}' selected {routed_model} "
+                        f"for session {session.id}"
+                    )
+                resolved_model_id = routed_model
+        except Exception:
+            log.debug("Model routing failed, using default model", exc_info=True)
+            # On error, keep using the original resolved_model_id
+
         from ..services.chat_turn_runner import ChatTurnRunner
         runner = ChatTurnRunner(
             agent=a,

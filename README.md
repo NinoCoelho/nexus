@@ -1781,6 +1781,48 @@ provider = "anthropic"
 model_name = "claude-sonnet-4-20250514"
 tags = ["reasoning", "coding"]
 
+# Model routing — intelligent model selection based on rules.
+# Automatically switches models based on time, cost, task type, or context.
+# See docs/routing.md for detailed configuration guide.
+[routing]
+enabled = false              # Set true to enable rule-based routing
+cost_db_path = "~/.nexus/routing_costs.db"
+
+# Example rule: Use cheap model for simple tasks
+[[routing.rules]]
+name = "simple-tasks"
+model = "gpt-4o-mini"
+priority = 20
+[routing.rules.condition]
+task_patterns = [
+    ["contains", "summarize"],
+    ["contains", "list"],
+    ["contains", "translate"]
+]
+
+# Example rule: Use expensive model for coding, but only within budget
+[[routing.rules]]
+name = "coding-within-budget"
+model = "gpt-4o"
+priority = 15
+[routing.rules.condition]
+max_cost = 5.0               # Stay under $5/day
+cost_window = "day"
+task_patterns = [
+    ["contains", "write code"],
+    ["contains", "implement"],
+    ["regex", "\\bfunction\\b"]
+]
+
+# Example rule: Work hours get fast responses
+[[routing.rules]]
+name = "work-hours"
+model = "gpt-4o"
+priority = 10
+[routing.rules.condition]
+time_range = ["09:00", "17:00"]  # 9 AM - 5 PM UTC
+days_of_week = [0, 1, 2, 3, 4]   # Monday-Friday
+
 # GraphRAG over the vault. Enabled by default — set `enabled = false` to skip.
 [graphrag]enabled = true
 

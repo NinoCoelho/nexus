@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any
 from ...agent.bots import TEAM_MARKER, team_followup_messages
 from ...agent.team_router import RECENT_LINES, route_team_decision
 from ...config_file import load_cached as load_config
+from ...routing import ModelRouter, RoutingContext
 from ..events import SessionEvent
 from ..project_store import ProjectStore
 from ..session_store import SessionStore
@@ -480,6 +481,46 @@ async def launch_turn(
     store._latest_input_mode = getattr(store, "_latest_input_mode", {})  # type: ignore[attr-defined]
     store._latest_input_mode[session.id] = "voice" if is_voice else "text"  # type: ignore[attr-defined]
     store._last_global_input_mode = "voice" if is_voice else "text"  # type: ignore[attr-defined]
+
+    # ── Model routing ────────────────────────────────────────────────────
+    # Build routing context and select model based on routing rules.
+    # Only active when routing mode is not "manual".
+    matched_rule_name: str | None = None
+    try:
+        routing_ctx = RoutingContext(
+            message=message,
+            session_id=session.id,
+            project_id=getattr(session, "project_id", None),
+            has_attachments=bool(attachment_parts),
+            attachment_types=[
+                getattr(p, "kind", "")
+                for p in (attachment_parts or [])
+                if hasattr(p, "kind")
+            ],
+            history_length=len(pre_turn_history),
+            surface=origin,
+        )
+
+        router = ModelRouter(
+            rules=[],  # Rules come from config, not passed here
+            default_model=model_id or "",
+        )
+
+        routed_model, matched_rule_name = router.select_model(
+            routing_ctx, default_model=model_id or ""
+        )
+
+        # Use routed model if one was selected
+        if routed_model:
+            if matched_rule_name:
+                log.info(
+                    f"Model routing: rule '{matched_rule_name}' selected {routed_model} "
+                    f"for session {session.id}"
+                )
+            model_id = routed_model
+    except Exception:
+        log.debug("Model routing failed, using default model", exc_info=True)
+        # On error, keep using the original model_id
 
     turn_job_id = tracker.start(
         type="chat_turn",

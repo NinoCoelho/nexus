@@ -95,6 +95,34 @@ Tools wired into the loop live in `agent/src/nexus/tools/` and `agent/src/nexus/
 - `kanban_tool` (operates on vault .md files with `kanban-plugin: basic` frontmatter — boards are just markdown, not a separate store)
 - `memory_tool`, `state_tool`, `http_call`, `acp_call` (loom ACP bridge), `ask_user` (HITL), `terminal` (HITL)
 
+### Model routing
+
+`agent/src/nexus/routing/` implements intelligent model selection based on configurable rules (**[docs/routing.md](docs/routing.md)** covers full configuration). Instead of always using `agent.default_model`, a `ModelRouter` evaluates `RoutingRule`s in priority order to automatically select the most appropriate model for each turn based on:
+
+- **Time-based**: `time_range` (UTC, supports midnight-crossing), `days_of_week` (0=Monday, 6=Sunday)
+- **Cost-based**: `max_cost` threshold + `cost_window` (hour/day/month/session) + optional `cost_model` filter
+- **Task-based**: `task_patterns` (EXACT/CONTAINS/PREFIX/REGEX match types) + `exclude_patterns`, with built-in pattern sets (`CODING_PATTERNS`, `ANALYSIS_PATTERNS`, `CREATIVE_PATTERNS`, `SIMPLE_PATTERNS`)
+- **Context-based**: `min_history_length`/`max_history_length`, `has_attachments`
+
+**Contract (do not regress):**
+
+- **Priority evaluation**: Rules sorted by `priority` descending, first match wins, fallback to `default_model` when nothing matches
+- **All conditions AND**: Within a `RuleCondition`, ALL criteria must match (task patterns OR within list, but different condition types AND across)
+- **Cost tracking**: `CostTracker` (SQLite at `~/.nexus/routing_costs.db`) persists per-entry token usage + cost (via `usage_pricing.estimate_cost`), supports windowed aggregation, top-models ranking, session-scoped queries, and old-entry cleanup
+- **Factory methods**: `create_cost_optimized` (3 rules: simple→cheap, over-80%-budget→cheap, complex+under-50%→expensive) and `create_time_optimized` (work-hours→fast, else→quality)
+- **Dynamic management**: `add_rule`, `remove_rule`, `disable_rule`, `get_rule` for runtime rule modification
+- **Fail-closed on cost**: When a rule has `max_cost` but no `cost_tracker` is wired, the condition fails to match (doesn't assume infinite budget)
+- **Case-insensitive matching**: All text patterns (EXACT/CONTAINS/PREFIX) operate case-insensitively; REGEX honors `re.IGNORECASE`
+- **Invalid regex tolerance**: Malformed regex patterns in `task_patterns`/`exclude_patterns` fail gracefully (no match, no crash)
+
+**Integration points:**
+
+- `server/services/turn_launcher.py` (or similar): Initialize router at startup, call `router.route(user_message=..., history_length=..., has_attachments=...)` pre-turn, record usage via `router.cost_tracker.record_usage(...)` post-turn with provider-reported tokens
+- Routes: optional `GET/PUT /routing/rules` for UI-based rule management, `GET /routing/costs` for dashboard metrics
+- Config: `[routing]` section in config.toml for rule definitions, or dynamic via API; cost DB path defaults to `~/.nexus/routing_costs.db`
+
+**Testing notes:** `test_model_router.py` covers rule matching (all condition types, priority ordering, fallback, built-in patterns, time-based with mock datetime, cost-based with tmp_path tracker). `test_cost_tracker.py` covers cost calculation, aggregation (hour/day/month/session windows), token counting, top-models ranking, old-entry cleanup, DB persistence. Use `pytest -k routing` to run routing tests.
+
 ### Dreaming
 
 `agent/src/nexus/dream/` is a scheduled background agent that runs during idle periods. Four-phase cycle: consolidation → insight extraction → skill refinement → scenario rehearsal. State tracked in `dream_state.sqlite`. The engine is triggered by the `dream_trigger` heartbeat driver; the UI exposes a Dream view (`ui/src/components/DreamView/`). Skill suggestions are staged for user review, not auto-created.

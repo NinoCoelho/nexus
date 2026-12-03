@@ -388,6 +388,29 @@ def _ensure_message_origin_column(db) -> None:
         db.commit()
 
 
+def _ensure_cost_columns(db) -> None:
+    """Add cost tracking columns to sessions table if missing.
+
+    Adds ``input_cost`` and ``output_cost`` (REAL, default 0.0) to track
+    the cumulative USD cost of each session based on token usage and model
+    pricing. The ``CostTracker`` class (cost_tracker.py) manages updates
+    via ``SessionStore.bump_usage_with_cost``.
+    """
+    cols = {r[1] for r in db.execute("PRAGMA table_info(sessions)").fetchall()}
+    if not cols:
+        return
+    added = []
+    if "input_cost" not in cols:
+        db.execute("ALTER TABLE sessions ADD COLUMN input_cost REAL DEFAULT 0.0")
+        added.append("input_cost")
+    if "output_cost" not in cols:
+        db.execute("ALTER TABLE sessions ADD COLUMN output_cost REAL DEFAULT 0.0")
+        added.append("output_cost")
+    if added:
+        db.commit()
+        log.info("cost migration: added columns %s to sessions table", added)
+
+
 _ARCHIVE_PARTS_SCHEMA = """
 CREATE VIRTUAL TABLE IF NOT EXISTS parts_fts USING fts5(
     content,
@@ -433,6 +456,7 @@ def init_fts(loom_store: LoomSessionStore) -> None:
     _ensure_bot_columns(db)
     _ensure_reasoning_content_column(db)
     _ensure_message_origin_column(db)
+    _ensure_cost_columns(db)
     # One endless thread per bot. Idempotent: it only touches bots whose
     # main_session_id is still empty, so it runs once and no-ops thereafter.
     # Never fatal — a store that can't be migrated must still boot.
