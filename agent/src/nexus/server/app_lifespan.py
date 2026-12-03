@@ -56,11 +56,6 @@ def _start_vault_cache_listener() -> asyncio.Task[None]:
                     continue
                 if ev.get("type") in ("vault.indexed", "vault.removed"):
                     _inv_dt()
-                    try:
-                        from ..server.routes.workflows import _CACHE as _wf_cache
-                        _wf_cache.clear()
-                    except Exception:
-                        pass
         except asyncio.CancelledError:
             pass
         finally:
@@ -274,11 +269,7 @@ async def _startup_graphrag(graphrag_cfg: Any, nexus_cfg: Any) -> None:
                 _warm_dt()
             except Exception:
                 log.debug("[startup] datatable cache warm failed", exc_info=True)
-            try:
-                from ..server.routes.workflows import _CACHE as _wf_cache
-                _wf_cache.get_all()
-            except Exception:
-                log.debug("[startup] workflow cache warm failed", exc_info=True)
+
 
         try:
             loop = asyncio.get_running_loop()
@@ -708,58 +699,6 @@ def _startup_broker_poller(app: FastAPI, agent: Any) -> None:
         log.exception("broker poller start failed")
 
 
-def _startup_telegram(
-    app: FastAPI,
-    agent: Any,
-    sessions: Any,
-    job_tracker: Any,
-    publish_job_event: Any,
-) -> None:
-    try:
-        from ..config_file import load_cached as load_config
-        from ..telegram.poller import build_telegram_poller
-
-        tg_cfg = load_config().telegram
-        if not tg_cfg.enabled:
-            return
-        if not tg_cfg.allowed_user_ids:
-            log.warning(
-                "telegram: allowed_user_ids is empty — every message will be "
-                "rejected. Add your Telegram user id (send /id to the bot, or "
-                "check @userinfobot) under [telegram].allowed_user_ids "
-                "(Settings → Features → Telegram)."
-            )
-        poller = build_telegram_poller(
-            cfg=tg_cfg,
-            agent=agent,
-            store=sessions,
-            tracker=job_tracker,
-            publish_job_event=publish_job_event,
-        )
-        if poller is None:
-            log.warning(
-                "telegram: enabled but no bot token found under %r "
-                "(env var or ~/.nexus/secrets.toml) — poller not started. "
-                "Configure it in Settings → Features → Telegram.",
-                tg_cfg.bot_token_env,
-            )
-            return
-        poller.start()
-        app.state.telegram_poller = poller
-        log.info("telegram poller started")
-    except Exception:
-        log.exception("telegram poller start failed")
-
-
-async def _shutdown_telegram(app: FastAPI) -> None:
-    try:
-        poller = getattr(app.state, "telegram_poller", None)
-        if poller is not None:
-            await poller.stop()
-    except Exception:
-        log.exception("telegram poller stop failed")
-
-
 def _discovery_targets(nexus_cfg: Any) -> list[tuple[str, str]]:
     """Providers whose context windows can be discovered at runtime.
 
@@ -955,7 +894,6 @@ def create_lifespan(state: dict[str, Any]):
         mcp_manager = await _startup_mcp_manager(nexus_cfg, agent, app)
         _startup_mcp_server_mode(nexus_cfg, agent, sessions, job_tracker, main_loop)
         _startup_broker_poller(app, agent)
-        _startup_telegram(app, agent, sessions, job_tracker, publish_job_event)
         _discovery_task = _startup_context_window_discovery(nexus_cfg)
 
         try:
@@ -973,7 +911,6 @@ def create_lifespan(state: dict[str, Any]):
             await _shutdown_mcp(mcp_manager)
             await _shutdown_broker(app)
             await _shutdown_browser(app)
-            await _shutdown_telegram(app)
             await agent.aclose()
 
     return lifespan

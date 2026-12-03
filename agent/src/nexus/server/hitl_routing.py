@@ -1,11 +1,9 @@
 """HITL prompt routing across surfaces.
 
 Decides which surface "owns" a session's HITL prompts so a question asked
-during a turn pops up only in the chat/channel the turn originated from —
+during a turn pops up only in the surface the turn originated from —
 never duplicated everywhere:
 
-- Telegram-bound sessions → the Telegram forwarder owns the prompt
-  (``session_is_telegram_routed``; see ``telegram/hitl.py``).
 - Chrome side-panel sessions → the panel owns the prompt. ``POST
   /chat/stream`` stamps brand-new sessions created by the panel with the
   ``sessions.context`` prefix ``CHROME_PANEL_CONTEXT`` (panel sends
@@ -19,9 +17,9 @@ never duplicated everywhere:
 
 ``suppress_web_prompt`` is the single predicate used by the global
 notifications channel (``routes/notifications.py``) and the push fan-out
-(``pubsub._on_global_hitl_event``). Best-effort like the Telegram check:
-any failure reads as "not suppressed" so a prompt still surfaces
-somewhere rather than vanishing.
+(``pubsub._on_global_hitl_event``). Best-effort: any failure reads as
+"not suppressed" so a prompt still surfaces somewhere rather than
+vanishing.
 """
 
 from __future__ import annotations
@@ -40,9 +38,9 @@ CHROME_PANEL_CONTEXT = "Chrome side panel"
 # global channel also carries non-prompt kinds (job_started/job_done,
 # browser_event, voice_ack, settings_changed, turn_started/turn_settled) and
 # those must reach the web UI for every session regardless of who owns its
-# prompts — otherwise a Telegram-driven turn shows no running-task row and no
-# "bot is working" state, and the two SQLite lookups below run on traffic that
-# never needed them.
+# prompts — otherwise a background turn shows no running-task row and no
+# "bot is working" state, and the SQLite lookup below runs on traffic that
+# never needed it.
 PROMPT_KINDS = frozenset({
     "user_request",
     "user_request_auto",
@@ -54,9 +52,9 @@ def session_is_chrome_panel(session_id: str) -> bool:
     """True when ``session_id`` was created by the Chrome side panel.
 
     Reads ``sessions.context`` straight from the sessions DB (short-lived
-    connection, same pattern as the Telegram binding check) — the row is
-    the durable ownership record, so gating keeps working after restarts
-    and for parked prompts re-published by the startup sweep.
+    connection) — the row is the durable ownership record, so gating keeps
+    working after restarts and for parked prompts re-published by the
+    startup sweep.
     """
     try:
         import sqlite3
@@ -80,15 +78,9 @@ def session_is_chrome_panel(session_id: str) -> bool:
 def suppress_web_prompt(session_id: str) -> bool:
     """True when this session's HITL prompts belong to another surface.
 
-    The web UI must not duplicate prompts that a different channel
-    delivers: Telegram forwarder (binding) or Chrome side panel (context
-    prefix). Used by the global notifications SSE, ``/notifications/pending``
-    and the web push / APNs fan-out. The bell history is never suppressed.
+    The web UI must not duplicate prompts that a different surface
+    delivers: the Chrome side panel (context prefix). Used by the global
+    notifications SSE, ``/notifications/pending`` and the web push / APNs
+    fan-out. The bell history is never suppressed.
     """
-    # Chrome first — a single indexed SELECT is cheaper than the binding
-    # lookup, and most prompts come from web/panel sessions.
-    if session_is_chrome_panel(session_id):
-        return True
-    from ..telegram.bindings import session_is_telegram_routed
-
-    return session_is_telegram_routed(session_id)
+    return session_is_chrome_panel(session_id)

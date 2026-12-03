@@ -27,7 +27,7 @@ Enable routing in `~/.nexus/config.toml`:
 default_model = "anthropic/claude-sonnet-4"
 
 [routing]
-mode = "user-defined"  # Options: "manual" (default), "user-defined"
+mode = "user-defined"  # Options: "manual" (default), "user-defined", "auto"
 
 # Route vision tasks to GPT-4o
 [[routing.rules]]
@@ -58,7 +58,7 @@ model = "anthropic/claude-sonnet-4"
 
 - **`manual`** (default): Always use `agent.default_model`, ignoring all rules
 - **`user-defined`**: Evaluate routing rules in priority order, fall back to `routing.fallback.model` or `default_model`
-- **`auto`**: Reserved for future automatic routing (not yet implemented)
+- **`auto`**: Automatic per-turn routing based on model capabilities. Nexus classifies each message (vision / long-doc / code / reasoning / quick / general) and picks the best available model by capability gate + tier ranking. `[routing.auto].rules_first` (default off) evaluates user rules first — the engine only runs when no rule matches. See `agent/src/nexus/routing/auto.py`.
 
 ### Python API
 
@@ -1319,7 +1319,7 @@ context = RoutingContext(
     has_attachments=bool(attachments),
     attachment_types=[a.kind for a in attachments],
     history_length=len(history),
-    surface=surface  # "web", "telegram", "chrome", etc.
+    surface=surface  # "web", "chrome", etc.
 )
 
 # Select model using config-based rules
@@ -1367,24 +1367,23 @@ cost = tracker.record_usage(
 
 ### API Endpoints
 
-**GET /routing/decision**
+**POST /routing/test**
 
-Preview the routing decision for a hypothetical message without executing a turn:
+Preview the routing decision for a message without executing a turn. Runs the real pipeline (rules + auto engine), so the preview can never drift from what turns actually do:
 
 ```bash
-curl -X POST http://localhost:18989/routing/decision \
+curl -X POST http://localhost:18989/routing/test \
   -H "Content-Type: application/json" \
-  -d '{
-    "message": "Summarize this document",
-    "session_id": "s_123",
-    "has_attachments": false
-  }'
+  -d '{"message": "Summarize this document"}'
 
 # Response:
 {
+  "mode": "auto",
   "model": "gpt-4o-mini",
-  "matched_rule": "simple-queries",
-  "fallback_reason": null
+  "matched_rule": null,
+  "signal": "quick",
+  "reason": "quick turn → gpt-4o-mini",
+  "routed": true
 }
 ```
 

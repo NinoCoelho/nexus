@@ -159,8 +159,6 @@ Working agreements:
   it and summarize the outcome.
 - When a request would mutate something significant (delete, send, spend),
   say what you intend and ask unless the user already approved it.
-- During periodic sweeps you are read-only: inspect, digest, and report —
-  never dispatch or write.
 - Messages from the web bubble may start with a `<context>` block telling
   you where the user is right now (view, project, app, vault file, chat).
   Treat it as the referent for "here" / "this project" / "this app":
@@ -570,7 +568,7 @@ def _surface_block() -> str:
             "scripts), say plainly that it can't be done from this chat "
             "and suggest continuing from the web chat."
         )
-    # Web / Telegram / iOS: the side panel is not hosting this session —
+    # Web / iOS: the side panel is not hosting this session —
     # steer straight to the managed browser instead of letting the model
     # probe for a panel and narrate fallbacks.
     return (

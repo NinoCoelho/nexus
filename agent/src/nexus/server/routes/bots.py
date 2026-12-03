@@ -58,7 +58,7 @@ async def list_bots(request: Request) -> list[dict]:
     bots: list[dict] = []
 
     coord = _coordinator_cfg(request)
-    if coord is not None and coord.enabled:
+    if coord is not None:
         from ...agent.bots import coordinator_identity
 
         ident = coordinator_identity() or {"handle": "main", "name": "Main"}
@@ -132,17 +132,7 @@ async def _delete_bot_impl(store: SessionStore, bot_id: str, chats: str) -> dict
             deleted_count += 1
 
     # Detach remaining chats (keep mode, or archive keeps them findable only
-    # via main's archived view) and unlink Telegram bindings before the row
-    # goes — nothing may reference a dead bot id.
-    conn = pstore._connect()
-    try:
-        conn.execute(
-            "UPDATE telegram_bindings SET project_id = NULL WHERE project_id = ?",
-            (bot_id,),
-        )
-        conn.commit()
-    finally:
-        conn.close()
+    # via main's archived view) before the row goes.
     await asyncio.to_thread(pstore.delete, bot_id)
     return {
         "deleted": True,
@@ -162,7 +152,7 @@ async def delete_bot(
     ``chats``: ``"archive"`` (default — sessions archived + detached from the
     bot, restorable from main's archived view), ``"delete"`` (sessions and
     their messages permanently removed), or ``"keep"`` (sessions survive as
-    unprojected active chats). Telegram bindings to the bot are unlinked.
+    unprojected active chats).
     """
     return await _delete_bot_impl(store, bot_id, chats)
 
@@ -252,8 +242,8 @@ async def list_teams(
 ) -> list[dict]:
     """Every visible team (group chat) session, newest first.
 
-    Members are enriched with ``{id, handle, name}`` so consumers (Telegram
-    ``/team``, the UI) can render them without a second round-trip.
+    Members are enriched with ``{id, handle, name}`` so consumers (the
+    UI) can render them without a second round-trip.
     """
     sessions = await asyncio.to_thread(store.list, 200)
     pstore = _project_store()
@@ -294,7 +284,7 @@ async def _team_continue_core(
     tracker: Any,
     session: Any,
 ) -> dict:
-    """Shared team-cascade continuation core (HTTP route + Telegram).
+    """Shared team-cascade continuation core (HTTP route).
 
     Returns ``{"continued": True, "mode": …}`` or raises ``ValueError``
     with a user-facing message when there is nothing to continue.
@@ -421,13 +411,13 @@ async def get_bot_thread(
         from ...coordinator import get_service
 
         svc = get_service()
-        coord = _coordinator_cfg(request)
-        if svc is not None and coord is not None and coord.enabled:
+        if svc is not None and _coordinator_cfg(request) is not None:
             sid = await asyncio.to_thread(svc.ensure_session)
             return {"session_id": sid, "project_id": None}
-        # Coordinator disabled: unprojected chats have no single owner, so
-        # adopt the most recent one — the same fallback the web sidebar's
-        # `threadIdOf` applies to its synthesized "main" row.
+        # No live service (e.g. boot provisioning failed): unprojected chats
+        # have no single owner, so adopt the most recent one — the same
+        # fallback the web sidebar's `threadIdOf` applies to its synthesized
+        # "main" row.
         recent = await asyncio.to_thread(store.list, 1, has_project=False)
         if recent:
             return {"session_id": recent[0].id, "project_id": None}
@@ -497,8 +487,8 @@ async def bot_cleanup(
     """Archive all but the most recent ``keep`` active chats of a bot.
 
     Body: ``{"keep": 1, "dry_run": false}``. Dry-run returns the preview
-    without touching anything. Telegram topic/group side conversations are
-    treated like any other chat here — most-recent wins, the rest archive.
+    without touching anything. Side conversations are treated like any
+    other chat here — most-recent wins, the rest archive.
     """
     if bot_id == MAIN_BOT_ID:
         raise HTTPException(status_code=422, detail="main bot is not archivable here")

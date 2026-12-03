@@ -8,9 +8,6 @@ from __future__ import annotations
 
 from datetime import datetime, time
 from pathlib import Path
-from unittest.mock import Mock
-
-import pytest
 
 from nexus.routing import (
     CostTracker,

@@ -53,8 +53,7 @@ def json_safe(obj: Any) -> Any:
     """Recursively convert ``obj`` into JSON-native types.
 
     Publish-side sanitiser: event publishers call this so subscribers
-    (``to_sse``, the Telegram streamer, replay buffers) never see a
-    live domain object.
+    (``to_sse``, replay buffers) never see a live domain object.
     """
     if obj is None or isinstance(obj, (str, int, float, bool)):
         return obj

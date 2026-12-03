@@ -10,7 +10,6 @@ import TranscriptionSection from "../TranscriptionSection";
 import VaultHistorySection from "../VaultHistorySection";
 import SharingSection from "./SharingSection";
 import PairingSection from "./PairingSection";
-import TelegramSection from "./TelegramSection";
 import CoordinatorSection from "./CoordinatorSection";
 import SettingsSection from "./SettingsSection";
 import VoiceSection from "./VoiceSection";
@@ -173,8 +172,6 @@ export default function FeaturesTab({ graphStats, models }: Props) {
       >
         <CleanupChatsSection />
       </SettingsSection>
-
-      <TelegramSection />
 
       <CoordinatorSection />
 

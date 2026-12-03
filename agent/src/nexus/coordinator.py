@@ -1,23 +1,19 @@
 """Coordinator ("master chat") service.
 
 One designated session that acts as the user's always-available deputy:
-it can inspect projects/sessions, dispatch turns into any session, and —
-via the ``coordinator_sweep`` heartbeat driver — run periodic read-only
-sweeps whose digest is delivered to the owner's Telegram DM.
+it can inspect projects/sessions and dispatch turns into any session.
 
 Identity lives in ``[coordinator]`` config (``session_id`` auto-provisioned
 on first use and persisted back to the config file). The service instance
 is created once in ``app_lifespan`` and exposed module-level
-(``get_service()``) so heartbeat drivers — which are constructed without
-app dependencies — can reach it.
+(``get_service()``) so callers constructed without app dependencies can
+reach it.
 """
 
 from __future__ import annotations
 
 import logging
-from contextlib import contextmanager
-from contextvars import ContextVar
-from datetime import datetime, time as dt_time
+from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from .config_file import load_cached, save as save_config
@@ -30,10 +26,6 @@ log = logging.getLogger(__name__)
 
 _service: "CoordinatorService | None" = None
 
-# Set during proactive sweeps: the dispatch tool refuses to run so a sweep
-# is guaranteed read-only no matter what the sweep prompt says.
-_SWEEP_MODE: ContextVar[bool] = ContextVar("coordinator_sweep_mode", default=False)
-
 
 def get_service() -> "CoordinatorService | None":
     return _service
@@ -42,58 +34,6 @@ def get_service() -> "CoordinatorService | None":
 def set_service(service: "CoordinatorService | None") -> None:
     global _service
     _service = service
-
-
-def in_sweep_mode() -> bool:
-    return _SWEEP_MODE.get()
-
-
-@contextmanager
-def sweep_mode():
-    token = _SWEEP_MODE.set(True)
-    try:
-        yield
-    finally:
-        _SWEEP_MODE.reset(token)
-
-
-def _parse_quiet_hours(spec: str) -> tuple[dt_time, dt_time] | None:
-    """Parse "23:00-08:00" into (start, end); None when unset/invalid."""
-    if not spec.strip():
-        return None
-    try:
-        a, b = spec.strip().split("-", 1)
-        return dt_time.fromisoformat(a.strip()), dt_time.fromisoformat(b.strip())
-    except ValueError:
-        log.warning("coordinator: bad quiet_hours %r — ignoring", spec)
-        return None
-
-
-def in_quiet_hours(spec: str, now: datetime | None = None) -> bool:
-    window = _parse_quiet_hours(spec)
-    if window is None:
-        return False
-    start, end = window
-    t = (now or datetime.now()).time()
-    if start <= end:
-        return start <= t < end
-    # Wraps midnight (e.g. 23:00-08:00).
-    return t >= start or t < end
-
-
-# Tools a read-only sweep actually needs. Everything else in the registry
-# (terminal, vault_write, datatable_manage, dashboard_manage, …) is schema the
-# sweep pays for on every one of its iterations and must never use anyway —
-# ~15K tokens of JSON down to roughly 2K.
-SWEEP_TOOLS: frozenset[str] = frozenset(
-    {
-        "nexus_sessions",
-        "vault_read",
-        "vault_list",
-        "vault_search",
-        "calendar_manage",
-    }
-)
 
 
 # Payload caps for ``nexus_sessions``. Every byte here lands in the model's
@@ -107,7 +47,7 @@ _READ_MAX_TAIL = 50
 
 
 def _since_to_epoch(since: str) -> int:
-    """Parse a sweep's ``updated_since`` into a unix-epoch int.
+    """Parse ``nexus_sessions``' ``updated_since`` into a unix-epoch int.
 
     ``SessionSummary.updated_at`` is an epoch int (``_ts_to_int`` in the
     session store), so the filter must compare in epoch, not lexicographically.
@@ -157,7 +97,6 @@ class CoordinatorService:
         self._store = store
         self._agent = agent
         self._tracker = tracker
-        self._sweep_agent: Agent | None = None
 
     @property
     def store(self) -> SessionStore:
@@ -166,37 +105,6 @@ class CoordinatorService:
     @property
     def agent(self) -> Agent:
         return self._agent
-
-    @property
-    def sweep_agent(self) -> Agent:
-        """Agent for periodic sweeps, with a read-only restricted toolset.
-
-        A second ``Agent`` gets its own ``ToolRegistry``, which is the only
-        way to vary the tool payload: the main registry is a singleton shared
-        by every session, and the master chat (served by the main agent)
-        genuinely needs the full set. Same construction as the sub-agent
-        runner in ``server/app_subagents.py``.
-
-        Built lazily and cached — lazily so it is created after MCP servers
-        have registered into the *main* registry at startup, keeping MCP tool
-        schemas out of the sweep's payload too.
-        """
-        if self._sweep_agent is None:
-            from .agent.loop import Agent as _Agent
-
-            main = self._agent
-            self._sweep_agent = _Agent(
-                provider=main._nexus_provider,
-                registry=main._registry,
-                provider_registry=main._provider_registry,
-                nexus_cfg=main._nexus_cfg,
-                home=main._home,
-                permissions=main._permissions,
-                tool_allowlist=set(SWEEP_TOOLS),
-            )
-            self._sweep_agent._sessions = self._store
-            log.info("coordinator: built sweep agent with %d tools", len(SWEEP_TOOLS))
-        return self._sweep_agent
 
     # ------------------------------------------------------------------
     # Identity
@@ -252,31 +160,6 @@ class CoordinatorService:
         log.info("coordinator: provisioned master session %s", sid)
         return sid
 
-    def adopt_dm_bindings(self) -> int:
-        """Rebind existing DM bindings to the master session.
-
-        A DM used before the coordinator was enabled keeps its old
-        throwaway binding — without this migration the owner's Telegram
-        conversation would keep landing in the old chat while the master
-        sits empty. Called whenever the service is wired (boot + hot
-        enable). Topic/group bindings are left alone. Returns the number
-        of bindings migrated.
-        """
-        from .telegram.bindings import TelegramBindingStore
-
-        sid = self.session_id
-        if not sid:
-            return 0
-        store = TelegramBindingStore()
-        migrated = 0
-        for b in store.list_all():
-            if b.kind == "dm" and b.active_session_id != sid:
-                store.set_active_session(b.chat_id, b.thread_id, sid)
-                migrated += 1
-        if migrated:
-            log.info("coordinator: adopted %d dm binding(s) into the master session", migrated)
-        return migrated
-
     # ------------------------------------------------------------------
     # nexus_sessions tool
     # ------------------------------------------------------------------
@@ -319,8 +202,9 @@ class CoordinatorService:
                     ),
                 }
             if since_epoch:
-                # Epoch compare — lets a sweep ask only for what changed
-                # instead of pulling a full page of rows it will ignore.
+                # Epoch compare — lets the master chat ask only for what
+                # changed instead of pulling a full page of rows it will
+                # ignore.
                 rows = [r for r in rows if (r.updated_at or 0) >= since_epoch]
             return {
                 "ok": True,
@@ -462,11 +346,6 @@ class CoordinatorService:
         wait: bool = True,
         confirmed: bool = False,
     ) -> dict[str, Any]:
-        if in_sweep_mode():
-            return {
-                "ok": False,
-                "error": "dispatch is disabled during proactive sweeps (read-only mode)",
-            }
         if self.is_coordinator(session_id):
             return {"ok": False, "error": "refusing to dispatch into the coordinator itself"}
         if not message.strip():
@@ -481,8 +360,8 @@ class CoordinatorService:
                 "needs_confirmation": True,
                 "error": (
                     "This dispatch is not pre-approved. Use the ask_user tool to "
-                    "confirm with the user first (the prompt reaches their Telegram "
-                    "or the web UI), then retry session_dispatch with confirmed=true. "
+                    "confirm with the user first (the prompt reaches the web UI), "
+                    "then retry session_dispatch with confirmed=true. "
                     "Never set confirmed=true without an explicit yes."
                 ),
                 "session_id": session_id,

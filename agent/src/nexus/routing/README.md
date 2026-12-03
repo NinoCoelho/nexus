@@ -41,7 +41,7 @@ model = "gpt-4o"  # Used when no rules match
 
 - **`manual`**: Always use `agent.default_model`, ignore all routing rules
 - **`user-defined`**: Evaluate routing rules; fall back to `fallback.model` or `agent.default_model`
-- **`auto`**: Reserved for future automatic routing based on model capabilities
+- **`auto`**: Automatic per-turn routing by capability + tier (see `auto.py`). `[routing.auto].rules_first` toggles whether user rules win first; default is full auto (rules table ignored).
 
 ## Match Patterns
 
@@ -152,9 +152,12 @@ attachment_types = "audio"
 
 The routing system integrates into the turn execution pipeline:
 
-1. **Context Building**: A `RoutingContext` is built from the incoming message and session
-2. **Rule Evaluation**: Rules are evaluated in priority order
-3. **Model Selection**: The first matching rule selects the model
-4. **Cost Tracking**: After turn completion, usage is recorded for analytics
+1. **Chokepoint**: `routing/pipeline.py::select_turn_model` — the single
+   entry point used by both the turn launcher and the web /chat/stream route
+2. **Mode dispatch**: `manual` (no-op) → `user-defined` (rules) → `auto`
+   (`routing/auto.py`: classify → capability gate → tier ranking)
+3. **Model selection**: first matching rule wins, else the auto engine picks
+4. **Cost tracking**: after turn completion, usage is recorded for analytics
 
-See `agent/src/nexus/routing/model_router.py` for implementation details.
+See `agent/src/nexus/routing/pipeline.py`, `auto.py` and
+`model_router.py` for implementation details.

@@ -283,8 +283,8 @@ def _context_usage_rows(model: str, history: list[ChatMessage]) -> str:
     """Extra `/usage` table rows describing context fill.
 
     `/usage` reported cumulative tokens but never how full the window is,
-    which left the chat surfaces that have no status bar (Telegram in
-    particular) with no way to see that a compaction was imminent.
+    which left surfaces without a status bar no way to see that a
+    compaction was imminent.
     """
     try:
         from ...agent.loop.overflow import (

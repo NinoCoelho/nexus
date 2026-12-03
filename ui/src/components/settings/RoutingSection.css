@@ -55,6 +55,31 @@
   color: var(--fg-dim);
 }
 
+/* Auto mode options */
+.auto-options {
+  margin-top: 0.75rem;
+}
+
+.auto-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.auto-option input[type="checkbox"] {
+  margin-top: 0.15rem;
+  accent-color: var(--accent);
+}
+
+.auto-option-hint {
+  display: block;
+  margin-top: 0.15rem;
+  font-size: 0.8rem;
+  color: var(--fg-dim);
+}
+
 /* Rules container */
 .rules-container {
   display: flex;

@@ -1,8 +1,8 @@
 """Coordinator (master chat) service + tool tests.
 
-Exercises identity provisioning, the read-only sweep guard, tool gating
-(only the coordinator session may inspect/dispatch), and inspect actions
-against an isolated session store.
+Exercises identity provisioning, tool gating (only the coordinator
+session may inspect/dispatch), and inspect actions against an isolated
+session store.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 import nexus.home as home
-from nexus.coordinator import CoordinatorService, set_service, sweep_mode
+from nexus.coordinator import CoordinatorService, set_service
 from nexus.coordinator_tools import handle_nexus_sessions, handle_session_dispatch
 
 
@@ -25,10 +25,12 @@ class _StubAgent:
 def isolated_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(home, "_ROOT", tmp_path)
     home.set_user_home(None)
-    # Point config load/save at an isolated file with the coordinator on.
+    # Point config load/save at an isolated file. `enabled` is a stale key
+    # from older installs (the coordinator is always on now) — the parse
+    # must ignore it, not reject it.
     cfg_file = tmp_path / "config.toml"
     cfg_file.write_text(
-        "[coordinator]\nenabled = true\nsweep_interval_minutes = 120\n",
+        "[coordinator]\nenabled = true\n",
         encoding="utf-8",
     )
     import nexus.config_file as cf
@@ -59,13 +61,14 @@ async def test_provisions_and_persists_master_session(isolated_home) -> None:
     assert svc.store.get(sid).title == "Master"
 
 
-async def test_dispatch_refused_in_sweep_mode_and_for_self(isolated_home) -> None:
+async def test_dispatch_refused_for_self(isolated_home) -> None:
     svc = _service(isolated_home)
     sid = svc.ensure_session()
-    with sweep_mode():
-        res = await svc.dispatch(session_id="whatever", message="hi")
+    res = await svc.dispatch(session_id=sid, message="hi")
     assert res["ok"] is False
-    assert "read-only" in res["error"]
+    assert "coordinator" in res["error"]
+
+
 
     res = await svc.dispatch(session_id=sid, message="hi")
     assert res["ok"] is False
@@ -184,39 +187,6 @@ async def test_dispatch_approval_tiers(isolated_home, monkeypatch) -> None:
     assert res["ok"] is True
 
 
-async def test_adopt_dm_bindings_migrates_old_dm(isolated_home) -> None:
-    """DMs bound before the coordinator existed are migrated into the master
-    session on wiring; topics/groups are untouched."""
-    from nexus.server.session_store import SessionStore
-    from nexus.telegram.bindings import TelegramBindingStore
-
-    store = SessionStore(db_path=isolated_home / "sessions.sqlite")
-    bindings = TelegramBindingStore()
-    svc = CoordinatorService(store, _StubAgent(), tracker=None)
-    sid = svc.ensure_session()
-
-    old_dm_session = store.create(context="Telegram: dm 42")
-    topic_session = store.create(context="Telegram: topic 7/3")
-    bindings.upsert(chat_id=42, kind="dm", project_id=None, active_session_id=old_dm_session.id)
-    bindings.upsert(
-        chat_id=7,
-        thread_id=3,
-        kind="topic",
-        project_id=None,
-        active_session_id=topic_session.id,
-    )
-
-    migrated = svc.adopt_dm_bindings()
-    assert migrated == 1
-    dm = bindings.get(42, 0)
-    assert dm is not None and dm.active_session_id == sid
-    topic = bindings.get(7, 3)
-    assert topic is not None and topic.active_session_id == topic_session.id
-
-    # Idempotent: second run migrates nothing.
-    assert svc.adopt_dm_bindings() == 0
-
-
 async def test_name_and_persona_flow(isolated_home) -> None:
     """Configured name drives the session title (create + rename on change)
     and the coordinator prompt block carries name + persona."""
@@ -276,9 +246,11 @@ async def test_config_patch_persists_name_and_persona(
     async def _patch(body: dict) -> dict:
         return await patch_config(body, request, app_state={"cfg": None}, a=stub_agent)
 
-    # Enable first (provisions the master session through the sync path).
+    # `enabled` is gone from the schema (the coordinator is always on): the
+    # PATCH allowlist drops it and the sync provisions the master session
+    # regardless.
     res = await _patch({"coordinator": {"enabled": True}})
-    assert res["coordinator"]["enabled"] is True
+    assert "enabled" not in res["coordinator"]
     sid = res["coordinator"]["session_id"]
     assert sid, "master session id must be reflected in the PATCH response"
 
@@ -292,7 +264,6 @@ async def test_config_patch_persists_name_and_persona(
     persisted = cf.load_cached().coordinator
     assert persisted.name == "Alfred"
     assert persisted.persona == "Dry British wit."
-    assert persisted.enabled is True
 
     # The master chat is retitled by the sync.
     assert store.get(sid).title == "Alfred"

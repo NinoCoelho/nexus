@@ -169,7 +169,7 @@ export function applyTurnStartedEvent(
 }
 
 /** Team cascade hit its round cap — show the "keep the team talking"
- * banner. Cleared when the user continues (banner button / Telegram
+ * banner. Cleared when the user continues (banner button / web
  * "continuar") or sends a new message. */
 export function applyCascadeCappedEvent(
   setChatStates: SetChatStates,

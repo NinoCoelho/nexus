@@ -69,7 +69,7 @@
 }
 
 /* Cross-surface origin — the turn came from a client other than this
- * web UI (Chrome panel / iOS / Telegram). Muted pill next to the time. */
+ * web UI (Chrome panel / iOS). Muted pill next to the time. */
 .asst-origin-badge {
   font-size: 10px;
   padding: 1px 7px;

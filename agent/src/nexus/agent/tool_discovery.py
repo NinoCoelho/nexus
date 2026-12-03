@@ -145,7 +145,7 @@ def _surface_filtered(names: set[str]) -> set[str]:
     """Drop tools that belong to a different chat surface.
 
     ``page`` only works when the Nexus Chrome side panel hosts the session —
-    advertising it on web/Telegram/iOS turns teaches the model to wonder
+    advertising it on web/iOS turns teaches the model to wonder
     whether "the side panel is open" and narrate fallbacks. ``browser`` (the
     managed CDP Chrome) is refused by the extension gate on panel turns, so
     don't even show it there. Both stay registered and dispatchable (same

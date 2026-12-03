@@ -6,9 +6,8 @@ That block is **persisted as part of the message content** because the
 LLM needs it on every subsequent turn — but it must never be shown raw
 in a chat transcript. The web UI strips it client-side
 (``ui/src/contextPreamble.ts``); every other surface (iOS, the panel on
-history reload, the Telegram echo of web/panel turns) gets the cleaned
-text from the server instead, so this module is the single server-side
-source of truth.
+history reload) gets the cleaned text from the server instead, so this
+module is the single server-side source of truth.
 
 Only display paths may use it — never the agent's history, compaction,
 recall or summarization (they must keep the full pointer).

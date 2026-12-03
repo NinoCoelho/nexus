@@ -126,7 +126,7 @@ ALLOWED_TOOLS: ContextVar[frozenset[str] | None] = ContextVar(
 )
 
 # Surface that launched the current turn — "web" | "chrome-extension" |
-# "ios" | "telegram" | "coordinator" | "mcp" | "team". Set by the
+# "ios" | "coordinator" | "mcp" | "team". Set by the
 # ChatTurnRunner from its ``origin`` (contextvars copy into the detached
 # task, so tools dispatched inside the turn see it). Read by:
 # - the `browser` tool gate (managed CDP Chrome is policy-blocked on

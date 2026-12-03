@@ -42,7 +42,7 @@ class QueuedInput:
 
     qid: str
     text: str
-    # Surface the message came from ("web" | "telegram" | "coordinator") —
+    # Surface the message came from ("web" | "coordinator") —
     # keeps its own identity through mid-turn injection and chained turns.
     origin: str = "web"
     # Team/cascade passes must run as **chained turns**, never mid-turn
@@ -72,10 +72,13 @@ class ChatTurnRunner:
     turn_job_id: str
     publish_job_event: Any  # callable
     is_voice: bool = False
-    # Surface that launched this turn ("web" | "telegram" | "coordinator").
-    # Subscribers (e.g. the Telegram reply streamer) use it to tell web
-    # turns from gateway turns. Default "web" matches the /chat/stream path.
+    # Surface that launched this turn ("web" | "coordinator").
+    # Default "web" matches the /chat/stream path.
     origin: str = "web"
+    # Model-routing decision (from routing/pipeline.select_turn_model):
+    # {"model", "rule"|"signal", "reason"} when routing picked the model,
+    # None otherwise. Published on turn_started for UI visibility.
+    routing: dict[str, Any] | None = None
     acc: TurnAccumulator = field(default_factory=TurnAccumulator)
     task: asyncio.Task[Any] | None = None
     started_at: datetime = field(default_factory=lambda: datetime.now(UTC))
@@ -96,10 +99,7 @@ class ChatTurnRunner:
     def start(self) -> asyncio.Task[Any]:
         """Spawn the runner as a detached task and register it."""
         # Announce the turn (and its origin) before the first delta so bus
-        # subscribers can prepare per-turn state — the Telegram streamer
-        # echoes web-originated user messages from this event. The echoed
-        # message is display-cleaned (a side-panel <context> pointer must
-        # not be echoed raw into other channels); the runner keeps the
+        # subscribers can prepare per-turn state. The runner keeps the
         # full text for the LLM.
         from ..message_display import display_fields
 
@@ -110,6 +110,7 @@ class ChatTurnRunner:
             "origin": self.origin,
             "message": _display_msg,
             **({"team_pass": _team_pass} if _team_pass else {}),
+            **({"routing": self.routing} if self.routing else {}),
         })
         self.task = asyncio.create_task(self._run(), name=f"chat-turn-{self.session_id}")
         _running_turns[self.session_id] = self
@@ -117,7 +118,7 @@ class ChatTurnRunner:
         # before its first scheduling step throws into the coroutine *before*
         # `_run`'s try/finally engages, so the finally-based pop never runs
         # and the stale entry made every later wait-for-idle check hang
-        # (observed as the telegram suite's "turn runners did not finish"
+        # (observed as the "turn runners did not finish" test
         # cascade). Done-callbacks always run, whatever ended the task.
         self.task.add_done_callback(lambda _t: self._release_registry_slot())
         return self.task

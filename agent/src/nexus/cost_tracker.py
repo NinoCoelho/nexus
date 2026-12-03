@@ -23,7 +23,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Optional
 
-from .usage_pricing import estimate_cost, lookup_pricing
+from .usage_pricing import lookup_pricing
 
 log = logging.getLogger(__name__)
 

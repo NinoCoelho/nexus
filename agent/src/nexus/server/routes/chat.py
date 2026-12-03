@@ -827,8 +827,7 @@ async def chat_hitl_answer(
 
         acc = TurnAccumulator()
         # Decoding, contextvar, persistence, usage and the terminal
-        # turn_settled bus event all live in the shared service — the
-        # Telegram gateway resumes parked prompts through the same pipe.
+        # turn_settled bus event all live in the shared service.
         # aclose() in the finally drives the service's cleanup (persist,
         # contextvar reset) even when the client disconnects mid-stream.
         resume_stream = drive_parked_resume(

@@ -43,7 +43,6 @@ old multi-chat behaviour, so a failure is the change working:
 | Test | Why it changes |
 |---|---|
 | `test_dispatch_visibility.py::test_chat_dispatch_stays_visible` | A chat-originated dispatch with a `project_id` and no `session_id` now lands in the bot's existing thread instead of minting a sibling. New expectation: "appears as the bot's thread". |
-| `test_telegram_web_sync.py` | Almost certainly asserts a specific `active_session_id` after `/new`. |
 | `test_fork_session.py` (6 tests) | Should still pass — the handler is kept as unregistered code. If it fails, I broke more than the registration. |
 | `test_history_recall.py` | `test_scope_session_filters_other_sessions` passes via the `session`→`thread` alias. Ordering tests may reorder now the cap exempts the current session — **assert membership, not order**. |
 | `test_coordinator_inspect` | May assert session *counts*, which change after migration. Fix the fixture, not the behaviour. |
@@ -101,7 +100,7 @@ Then:
 ### One thread per bot
 
 - [ ] Create a fresh bot. Send three messages. `SELECT COUNT(*) FROM sessions WHERE project_id=<bot> AND team IS NULL AND COALESCE(hidden,0)=0` → **exactly 1**.
-- [ ] Send from the **web UI**, then **Telegram**, then the **Chrome panel**, all to the same bot. All three land in the same session id, with per-message `origin` badges.
+- [ ] Send from the **web UI**, then the **Chrome panel**, then **iOS**, all to the same bot. All three land in the same session id, with per-message `origin` badges.
 - [ ] `POST /chat/stream` with `project_id` and **no** `session_id` → routes to the existing thread (not a new one).
 - [ ] Unprojected chat still works: `POST /chat/stream` with neither → creates a standalone session as before.
 - [ ] Coordinator master chat unaffected: still its own session, still archive-protected (`PATCH /sessions/{id}/archive` → 422).

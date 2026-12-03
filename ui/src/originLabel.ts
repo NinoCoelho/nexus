@@ -11,8 +11,6 @@ export function originLabel(origin: string): string {
       return "Chrome";
     case "ios":
       return "iOS";
-    case "telegram":
-      return "Telegram";
     case "web":
       return "Web";
     default:

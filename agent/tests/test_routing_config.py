@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from nexus import config_file
-from nexus.config_schema import RoutingRule, RoutingFallback, RoutingConfig
+from nexus.config_schema import RoutingRule, RoutingFallback
 
 
 def _write_config(tmp_path: Path, body: str) -> Path:
@@ -37,6 +37,11 @@ default_model = "test-model"
     assert cfg.routing.mode == "manual"
     assert cfg.routing.rules == []
     assert cfg.routing.fallback.model == ""
+    # Auto strategy defaults: full auto, guard off.
+    assert cfg.routing.auto.rules_first is False
+    assert cfg.routing.auto.exclude == []
+    assert cfg.routing.auto.budget_usd == 0.0
+    assert cfg.routing.auto.long_input_tokens == 8000
 
 
 def test_routing_config_with_rules(
@@ -133,6 +138,60 @@ default_model = "test-model"
     assert cfg2.routing.rules[0].priority == 100
     assert cfg2.routing.rules[0].enabled is True
     assert cfg2.routing.fallback.model == "fallback-model"
+
+
+def test_auto_routing_config_round_trip(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """[routing.auto] survives save+load — a settings save must never wipe
+    the auto strategy (the [delegate] round-trip lesson)."""
+    cfg = _load(
+        tmp_path,
+        monkeypatch,
+        body="""\
+[agent]
+default_model = "test-model"
+""",
+    )
+    cfg.routing.mode = "auto"
+    cfg.routing.auto.rules_first = True
+    cfg.routing.auto.exclude = ["premium-m"]
+    cfg.routing.auto.budget_usd = 12.5
+    cfg.routing.auto.long_input_tokens = 4000
+
+    config_file.save(cfg)
+    cfg2 = config_file.load()
+
+    assert cfg2.routing.mode == "auto"
+    assert cfg2.routing.auto.rules_first is True
+    assert cfg2.routing.auto.exclude == ["premium-m"]
+    assert cfg2.routing.auto.budget_usd == 12.5
+    assert cfg2.routing.auto.long_input_tokens == 4000
+
+
+def test_auto_routing_config_parses_from_toml(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A hand-written [routing.auto] table parses into AutoRoutingConfig."""
+    cfg = _load(
+        tmp_path,
+        monkeypatch,
+        body="""\
+[routing]
+mode = "auto"
+
+[routing.auto]
+rules_first = true
+exclude = ["m1", "m2"]
+budget_usd = 5.0
+long_input_tokens = 12000
+""",
+    )
+    assert cfg.routing.mode == "auto"
+    assert cfg.routing.auto.rules_first is True
+    assert cfg.routing.auto.exclude == ["m1", "m2"]
+    assert cfg.routing.auto.budget_usd == 5.0
+    assert cfg.routing.auto.long_input_tokens == 12000
 
 
 def test_routing_modes(

@@ -170,7 +170,7 @@ def classify_with_reset(
 
 # ── User-facing error formatting ────────────────────────────────────────────
 # Server-side twin of the web's ``prettifyStreamError`` (types/chat.ts) so
-# non-HTTP surfaces (Telegram bubbles) get the same quality of message
+# non-HTTP surfaces get the same quality of message
 # instead of raw ``HTTP 429: {"error":{...}}`` payloads.
 
 _REASON_BANNERS: dict[str, str] = {
@@ -371,7 +371,7 @@ def friendly_error_text(
 
 
 def format_cooldown_notice(retry_after_iso: str) -> str:
-    """The ⏳ bubble for a ``paused_for_cooldown`` event (Telegram)."""
+    """The ⏳ bubble for a ``paused_for_cooldown`` event."""
     window = _format_reset_window(retry_after_iso) if retry_after_iso else None
     if window:
         return f"⏳ Rate limit reached — the quota {window}. Your turn is paused; try again after that."

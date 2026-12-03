@@ -17,15 +17,14 @@ The channel carries the HITL kinds (``user_request``, ``user_request_auto``,
 tool_result, iter, reply) stay scoped to ``/chat/{sid}/events``.
 
 Prompts for sessions owned by another surface are suppressed here (SSE
-and pending): Telegram-bound chats (the forwarder delivers there and the
-user answers inline) and Chrome side-panel sessions (the panel owns its
-prompts). See ``server/hitl_routing.suppress_web_prompt`` — duplicating
-them in the UI dialog would race with the owning channel. The bell
-history keeps every prompt (audit trail).
+and pending): Chrome side-panel sessions (the panel owns its prompts).
+See ``server/hitl_routing.suppress_web_prompt`` — duplicating them in
+the UI dialog would race with the owning surface. The bell history
+keeps every prompt (audit trail).
 
 That suppression is **prompt-only** (``hitl_routing.PROMPT_KINDS``).
 Surface ownership moves a question, not a session's visibility: a
-Telegram-driven turn still belongs in the web UI's running-task list and
+background turn still belongs in the web UI's running-task list and
 still lights up its bot, so the activity kinds are never suppressed.
 """
 
@@ -60,9 +59,9 @@ def _suppress_web_prompt(kind: str, session_id: str) -> bool:
 
     Activity kinds (job_started/job_done, browser_event, voice_ack,
     settings_changed, turn_started/turn_settled) must reach the web UI for
-    every session: a Telegram-driven turn still belongs in the running-tasks
-    list and still lights up its bot. Gating on the kind also keeps the two
-    SQLite lookups off traffic that never needed them.
+    every session: a background turn still belongs in the running-tasks
+    list and still lights up its bot. Gating on the kind also keeps the
+    SQLite lookup off traffic that never needed it.
     """
     from ..hitl_routing import PROMPT_KINDS, suppress_web_prompt
 

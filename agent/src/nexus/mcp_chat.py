@@ -16,7 +16,7 @@ timeout_s?}
 
 A turn that parks on a HITL question (ask_user) returns
 ``{status: "waiting_user", ...}`` instead of blocking — the owner answers
-through the web UI or Telegram, and the next call delivers the settled
+through the web UI, and the next call delivers the settled
 reply.
 
 Resolved targets:

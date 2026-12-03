@@ -3,8 +3,8 @@
 Encapsulates the pre-turn steps that ``POST /chat/stream`` performs
 (parked-form guard, active-turn queueing, size cap, context-window
 pre-check with auto-compaction, eager user-message persist, autotitle,
-detached ``ChatTurnRunner`` start) so non-HTTP gateways — the Telegram
-bot — drive turns with the exact same semantics as the UI: queue-then-
+detached ``ChatTurnRunner`` start) so non-HTTP callers drive turns with
+the exact same semantics as the UI: queue-then-
 inject, chaining, mid-turn compaction and HITL all behave identically.
 
 The HTTP route keeps its SSE-specific control flow; the context-window
@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING, Any
 from ...agent.bots import TEAM_MARKER, team_followup_messages
 from ...agent.team_router import RECENT_LINES, route_team_decision
 from ...config_file import load_cached as load_config
-from ...routing import ModelRouter, RoutingContext
+from ...routing.pipeline import TurnRoutingResult, select_turn_model
 from ..events import SessionEvent
 from ..project_store import ProjectStore
 from ..session_store import SessionStore
@@ -54,8 +54,8 @@ class LaunchOutcome:
     queued: bool = False
     error: str | None = None
     # Structured form of ``error`` when one is available (reason / actions /
-    # token counts), so a caller that can render more than a string — a future
-    # richer Telegram surface, or an API consumer — isn't limited to the text.
+    # token counts), so a caller that can render more than a string — an API
+    # consumer, say — isn't limited to the text.
     error_payload: dict[str, Any] | None = None
     session_id: str = ""
     pre_turn_history: list[Any] = field(default_factory=list)
@@ -95,7 +95,7 @@ async def precheck_context_window(
     Returns ``(history_maybe_compacted, error_payload_or_None)``. The error
     payload mirrors the shape the /chat/stream SSE ``error`` frame uses.
 
-    This is the gate in front of every turn (web, Telegram, coordinator), so
+    This is the gate in front of every turn (web, coordinator), so
     it is the one place a user actually got stuck. It used to run a single
     tool-shrink pass, throw that pass away unless it fully solved the problem,
     and then hard-refuse with ``retryable: False`` — on a history of mostly
@@ -428,7 +428,7 @@ async def launch_turn(
     if ctx_err is not None:
         # Non-HTTP gateways only render ``error`` as text, so fold the
         # actionable part of the structured payload into the message —
-        # otherwise a Telegram user is told the chat is too large with no hint
+        # otherwise the caller is told the chat is too large with no hint
         # that /compact exists.
         detail = ctx_err["detail"]
         if "compact_history" in (ctx_err.get("actions") or []):
@@ -483,41 +483,22 @@ async def launch_turn(
     store._last_global_input_mode = "voice" if is_voice else "text"  # type: ignore[attr-defined]
 
     # ── Model routing ────────────────────────────────────────────────────
-    # Build routing context and select model based on routing rules.
-    # Only active when routing mode is not "manual".
-    matched_rule_name: str | None = None
+    # Single chokepoint (routing/pipeline.py) shared with the web
+    # /chat/stream route. Manual mode is a no-op; any error fails open to
+    # the incoming model_id. The decision rides turn_started to the UI.
+    routing_result: TurnRoutingResult | None = None
     try:
-        routing_ctx = RoutingContext(
+        routing_result = select_turn_model(
             message=message,
             session_id=session.id,
             project_id=getattr(session, "project_id", None),
-            has_attachments=bool(attachment_parts),
-            attachment_types=[
-                getattr(p, "kind", "")
-                for p in (attachment_parts or [])
-                if hasattr(p, "kind")
-            ],
+            attachment_parts=attachment_parts,
             history_length=len(pre_turn_history),
             surface=origin,
+            model_id=model_id or "",
+            agent=agent,
         )
-
-        router = ModelRouter(
-            rules=[],  # Rules come from config, not passed here
-            default_model=model_id or "",
-        )
-
-        routed_model, matched_rule_name = router.select_model(
-            routing_ctx, default_model=model_id or ""
-        )
-
-        # Use routed model if one was selected
-        if routed_model:
-            if matched_rule_name:
-                log.info(
-                    f"Model routing: rule '{matched_rule_name}' selected {routed_model} "
-                    f"for session {session.id}"
-                )
-            model_id = routed_model
+        model_id = routing_result.model_id
     except Exception:
         log.debug("Model routing failed, using default model", exc_info=True)
         # On error, keep using the original model_id
@@ -583,6 +564,9 @@ async def launch_turn(
         publish_job_event=publish_job_event,
         is_voice=is_voice,
         origin=origin,
+        routing=(
+            routing_result.as_event_payload() if routing_result else None
+        ),
     )
     runner.start()
 

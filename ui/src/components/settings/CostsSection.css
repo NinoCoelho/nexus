@@ -1,0 +1,210 @@
+/* Cost dashboard (CostsSection) — same token vocabulary as RoutingSection. */
+
+.costs-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* Pricing-honesty banner */
+.costs-note {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border-soft);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  color: var(--fg-dim);
+  font-size: 12px;
+}
+
+/* Summary cards */
+.costs-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 0.75rem;
+}
+
+.costs-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-panel);
+}
+
+.costs-card--total {
+  border-color: var(--border-strong, var(--border));
+}
+
+.costs-card__label {
+  font-size: 12px;
+  color: var(--fg-dim);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.costs-card__value {
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+}
+
+.costs-card__sub {
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+/* Trend chart — pure CSS bars */
+.costs-chart-block h3,
+.costs-table-block h3 {
+  margin: 0 0 0.5rem;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--fg);
+}
+
+.costs-chart-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.5rem;
+}
+
+.costs-chart-header h3 {
+  margin: 0;
+}
+
+.costs-chart-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.costs-chart-toggle button {
+  padding: 0.25rem 0.75rem;
+  font-size: 12px;
+  border: none;
+  background: transparent;
+  color: var(--fg-dim);
+  cursor: pointer;
+}
+
+.costs-chart-toggle button.active {
+  background: var(--bg-panel);
+  color: var(--fg);
+  font-weight: 500;
+}
+
+.costs-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 96px;
+  padding: 0.25rem 0.25rem 0;
+}
+
+.costs-chart__bar-wrap {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 100%;
+  min-width: 0;
+}
+
+.costs-chart__bar {
+  width: 100%;
+  max-width: 28px;
+  background: var(--fg);
+  opacity: 0.75;
+  border-radius: 2px 2px 0 0;
+}
+
+.costs-chart__bar--zero {
+  background: var(--border);
+  opacity: 1;
+}
+
+.costs-chart__label {
+  font-size: 9px;
+  color: var(--fg-dim);
+  white-space: nowrap;
+}
+
+/* Tables — reuse the shared .creds-table look, add numeric alignment */
+.costs-table-block {
+  min-width: 0;
+}
+
+.costs-table-block table {
+  overflow-x: auto;
+  display: block;
+}
+
+.costs-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.costs-session {
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+
+.costs-empty {
+  padding: 1rem;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--fg-dim);
+  font-size: 13px;
+  text-align: center;
+}
+
+.costs-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Self-contained refresh button — doesn't borrow .btn-* from RoutingSection.css */
+.costs-refresh-btn {
+  padding: 0.4rem 0.75rem;
+  border: 1px solid var(--border);
+  background: var(--bg-panel);
+  color: var(--fg-dim);
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.85rem;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.costs-refresh-btn:hover:not(:disabled) {
+  color: var(--fg);
+  border-color: var(--border-strong, var(--border));
+}
+
+.costs-refresh-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.costs-footer .spin {
+  animation: costs-spin 0.9s linear infinite;
+}
+
+@keyframes costs-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, time
 from enum import Enum
 from pathlib import Path
-from typing import Any, Literal, Optional
+from typing import Any, Optional
 
 from ..config_file import load_cached as load_config
 from .cost_tracker import CostTracker, CostWindow
@@ -46,7 +46,7 @@ class RoutingContext:
         attachment_types: Types of attachments if any (e.g., ["image", "audio"])
         message_length: Character length of the message
         history_length: Number of messages in the conversation history
-        surface: Where the message came from (e.g., "web", "telegram", "chrome")
+        surface: Where the message came from (e.g., "web", "chrome")
         metadata: Additional metadata for custom matching
     """
 
@@ -95,7 +95,8 @@ class RuleCondition:
     days_of_week: Optional[list[int]] = None  # 0=Monday, 6=Sunday
 
     # Cost-based conditions
-    max_cost: Optional[float] = None  # Max cost threshold in USD
+    max_cost: Optional[float] = None  # Max cost threshold in USD (spend must be at or below this)
+    min_cost: Optional[float] = None  # Min cost threshold in USD (spend must be at or above this)
     cost_window: CostWindow = "day"  # Time window for cost aggregation
     cost_model: Optional[str] = None  # Model to check cost for (None = any model)
 
@@ -150,8 +151,9 @@ class RuleCondition:
             if weekday not in self.days_of_week:
                 return False
 
-        # Cost-based checks
-        if self.max_cost is not None:
+        # Cost-based checks (either bound requires a tracker; fail closed
+        # without one — an absent tracker must never read as "infinite budget")
+        if self.max_cost is not None or self.min_cost is not None:
             if cost_tracker is None:
                 # No tracker available - fail closed (don't match)
                 return False
@@ -165,7 +167,9 @@ class RuleCondition:
             if current_cost is None:
                 current_cost = 0.0
 
-            if current_cost > self.max_cost:
+            if self.max_cost is not None and current_cost > self.max_cost:
+                return False
+            if self.min_cost is not None and current_cost < self.min_cost:
                 return False
 
         # Task pattern matching
@@ -418,6 +422,13 @@ class ModelRouter:
         # Manual mode: always use the default model
         if cfg.routing.mode == "manual":
             log.debug("Routing mode is 'manual', using default model")
+            return default_model, None
+
+        # Full auto (rules_first off): the rule table is ignored entirely.
+        # The capability-based engine lives in routing/auto.py and needs
+        # the provider registry, which this method doesn't hold — the
+        # caller (routing.pipeline.select_turn_model) drives it.
+        if cfg.routing.mode == "auto" and not cfg.routing.auto.rules_first:
             return default_model, None
 
         # Get and sort rules from config
@@ -684,12 +695,15 @@ class ModelRouter:
                 condition=RuleCondition(task_patterns=cls.SIMPLE_PATTERNS),
                 priority=20,
             ),
-            # Use cheap model when approaching 80% of daily budget
+            # Use cheap model once 80% of the daily budget is spent
+            # (``min_cost`` = spend is at/above this; ``max_cost`` would be
+            # the inverse cap and would match at zero spend, routing
+            # everything — including complex tasks — to the cheap model)
             RoutingRule(
                 name="budget-protection",
                 model=cheap_model,
                 condition=RuleCondition(
-                    max_cost=daily_budget * 0.8,
+                    min_cost=daily_budget * 0.8,
                     cost_window="day",
                 ),
                 priority=15,

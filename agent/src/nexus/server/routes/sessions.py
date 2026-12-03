@@ -272,7 +272,7 @@ async def get_session(
                 "feedback": feedback_map.get(i),
                 "pinned": i in pinned_set,
                 # Channel that produced this message ("web" | "chrome-extension"
-                # | "ios" | "telegram" | …). Absent = untagged (legacy/internal).
+                # | "ios" | …). Absent = untagged (legacy/internal).
                 **({"origin": origins[i]} if i in origins else {}),
                 **({"page": page_meta} if page_meta else {}),
                 **({"team_pass": team_pass} if team_pass else {}),

@@ -790,7 +790,7 @@ export default function App() {
     setView(v);
   }, [setView, bumpSettingsRevision]);
 
-  const masterSessionId = coordinator.enabled ? coordinator.sessionId : null;
+  const masterSessionId = coordinator.sessionId;
 
   return (
     <div className="app app--layout">
@@ -815,7 +815,7 @@ export default function App() {
         onVisualizeFolderGraph={handleVisualizeFolderGraph}
          onUpdateAvailable={handleUpdateAvailable}
          coordinatorSessionId={masterSessionId}
-         coordinatorName={coordinator.enabled ? coordinator.name : null}
+         coordinatorName={coordinator.name}
          collapsed={sidebarCollapsed}
         onCollapsedChange={setSidebarCollapsed}
          botsSelectedId={botsSelectedId}

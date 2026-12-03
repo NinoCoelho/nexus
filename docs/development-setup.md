@@ -172,7 +172,7 @@ environmental or flaky:
 | `test_mlx_import` ×7 | symlink-based import-in-place. Same `WinError 1314` privilege as above, for a macOS-targeted feature. Fails 7/7 deterministically, so it is the environment, not a flake. |
 | `test_heartbeat_bootstrap::TestQuarantineRecovery::test_opener_recovers_with_heartbeat_store` | **a real Windows bug, not noise** — see §5 below. |
 | `test_capability_probe::test_reprobe_bypasses_backoff` | "probe drain did not settle" — async timing under load |
-| `test_site_credentials`, `test_telegram::test_vf_callback_sends_document` | one each; not yet triaged |
+| `test_site_credentials` | one each; not yet triaged |
 | `test_server_sse` ×3 | load flakes — they pass in isolation and come and go between runs. Present at 22-failure runs, absent at 20. |
 | skills venv warnings (`WinError 2`) | `registry.py:324` cannot find a Python to build seeded skill venvs; noisy, not a failure |
 
@@ -400,6 +400,5 @@ architecture map are unaffected.
 6. **Test the Portuguese path.** The owner's vault is largely pt-BR and an
    English-only verification silently broke the `pt` spaCy pipeline (different
    entity labels). Never index model-produced labels with a bare `MAP[label]`.
-7. **Two daemons double all background work**, and two processes polling the
-   same Telegram token get a 409. Daemon plus a foreground `serve` is the usual
-   cause.
+7. **Two daemons double all background work** (same SQLite files from two
+   processes). Daemon plus a foreground `serve` is the usual cause.

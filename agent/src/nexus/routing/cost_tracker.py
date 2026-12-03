@@ -122,13 +122,15 @@ class CostTracker:
                     session_id,
                     input_tokens,
                     output_tokens,
-                    cost if status == "ok" else None,
+                    cost if status != "unknown" else None,
                     datetime.utcnow().isoformat(),
                 ),
             )
             conn.commit()
 
-        return cost if status == "ok" else None
+        # "zero" means known pricing with nothing to charge — that is a real
+        # $0.00, not unknown pricing. Only "unknown" yields None.
+        return cost if status != "unknown" else None
 
     def get_cost(
         self,

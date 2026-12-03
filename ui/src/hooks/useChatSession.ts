@@ -666,7 +666,7 @@ export function useChatSession(
   const attachingRef = useRef<Set<string>>(new Set());
 
   /** Load history for a session without selecting it, then attach to its
-   * running turn if one exists (started from Telegram / sweep / before a
+   * running turn if one exists (started from another surface / before a
    * reload). No-op when our own stream is already live. */
   const attachToSession = useCallback(async (sessionId: string) => {
     if (attachingRef.current.has(sessionId)) return;
@@ -689,7 +689,7 @@ export function useChatSession(
   const handleSessionSelect = useCallback((id: string) => {
     setActiveSession(id);
     // Loads history when needed AND attaches to a running turn (started by
-    // another tab / Telegram / a coordinator dispatch) so an opened chat
+    // another tab / a coordinator dispatch) so an opened chat
     // never sits empty while its turn streams on another surface.
     void attachToSession(id);
   }, [attachToSession]);
@@ -697,7 +697,7 @@ export function useChatSession(
   // ── Live follow of the active session ─────────────────────────────────
   //
   // A turn can be launched into the open chat from a surface whose SSE
-  // response this page never sees (second tab, Telegram, coordinator
+  // response this page never sees (second tab, coordinator
   // dispatch). Without this, the chat sits frozen on stale history while
   // the global voice-ack plays the completion sound — "the reply sound
   // played but the chat stayed empty". The session events channel carries

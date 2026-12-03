@@ -692,7 +692,7 @@
 /* ── "Bot in action" indicator ──────────────────────────────────────────
    Three dots that pulse while a bot is working. Driven by useBotActivity
    (turn_started/turn_settled + browser_event + job_started), so it lights up
-   for turns the user did not start — a Telegram message, a scheduled run, a
+   for turns the user did not start — a coordinator dispatch, a scheduled run, a
    coordinator dispatch.
 
    Colour carries the kind: accent = thinking, ok = browsing, warn = running a

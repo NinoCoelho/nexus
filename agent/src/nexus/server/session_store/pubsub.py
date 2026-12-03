@@ -195,9 +195,9 @@ class PubSubMixin:
             if event.kind == "user_request":
                 self._record_hitl_pending(session_id, event.data)
                 # Web Push is a prompt surface — skip it when another
-                # surface owns this session's prompts (Telegram forwarder
-                # or the Chrome side panel; the bell history row above is
-                # still kept for audit).
+                # surface owns this session's prompts (the Chrome side
+                # panel; the bell history row above is still kept for
+                # audit).
                 from ..hitl_routing import suppress_web_prompt
 
                 if not suppress_web_prompt(session_id):

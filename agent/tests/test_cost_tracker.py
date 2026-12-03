@@ -522,8 +522,8 @@ def test_schema_creation_idempotent(tmp_path: Path) -> None:
     db_path = tmp_path / "costs.db"
 
     # Create multiple tracker instances
-    tracker1 = CostTracker(db_path)
-    tracker2 = CostTracker(db_path)
+    CostTracker(db_path)
+    CostTracker(db_path)
     tracker3 = CostTracker(db_path)
 
     # Should not raise any errors

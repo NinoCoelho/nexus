@@ -1,12 +1,10 @@
 """Shared parked-HITL resume service.
 
-Both ``POST /chat/{sid}/hitl/{rid}/answer`` (web SSE) and the Telegram
-gateway need to (1) decode and atomically record a parked-request
-answer, (2) drive ``Agent.continue_after_hitl``, (3) persist the
-outcome, and (4) publish terminal events on the session bus so every
-subscribed surface (web SSE channels, the Telegram reply streamer)
-finalizes. This module owns that pipeline so the two answer front-ends
-stay in lockstep.
+``POST /chat/{sid}/hitl/{rid}/answer`` (web SSE) needs to (1) decode and
+atomically record a parked-request answer, (2) drive
+``Agent.continue_after_hitl``, (3) persist the outcome, and (4) publish
+terminal events on the session bus so every subscribed surface (web SSE
+channels) finalizes. This module owns that pipeline.
 
 Two-step API:
 
@@ -19,8 +17,8 @@ Two-step API:
   (so the ``_trace`` hook fans deltas onto the session bus), optional
   task registration for cancellation, persistence via
   ``persist_stream_turn``, usage bumping, and a synthetic
-  ``turn_settled`` bus event — the Telegram streamer's finalize marker,
-  which otherwise only ``ChatTurnRunner`` publishes.
+  ``turn_settled`` bus event, which otherwise only ``ChatTurnRunner``
+  publishes.
 """
 
 from __future__ import annotations
@@ -94,7 +92,7 @@ async def prepare_parked_resume(
 
 
 def _publish_bus_error(store: SessionStore, session_id: str, detail: str) -> None:
-    """Fan a terminal error onto the session bus (Telegram renders ⚠️)."""
+    """Fan a terminal error onto the session bus."""
     try:
         store.publish(
             session_id,
@@ -119,7 +117,7 @@ async def drive_parked_resume(
     Yields the resumed turn's stream events (deltas, tool calls, done,
     synthetic error events on failure). Deltas reach the session bus
     via the ``_trace`` hook — this generator sets the contextvar — so
-    bus subscribers (Telegram streamer, web out-of-band channel) see
+    bus subscribers (the web out-of-band channel) see
     them without any consumer attached here.
 
     ``task_registry`` maps session_id → current task while the resume
@@ -227,8 +225,8 @@ async def drive_parked_resume(
             log.debug("CURRENT_SESSION_ID reset across contexts (hitl resume)")
         if task_registry is not None and task_registry.get(session_id) is current:
             task_registry.pop(session_id, None)
-        # Terminal marker for bus subscribers — the Telegram streamer
-        # finalizes its message (and upgrades acks) on turn_settled,
+        # Terminal marker for bus subscribers — the web UI's turn
+        # re-attach finalizes on turn_settled,
         # which only ChatTurnRunner publishes otherwise. Suppressed when
         # a fresh ChatTurnRunner owns the session (user answered a
         # parked prompt while already running a new message): that

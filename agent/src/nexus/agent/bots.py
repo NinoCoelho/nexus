@@ -4,7 +4,7 @@ Any chat can become a group: @mentioning a bot's handle in a user message
 routes that turn to the mentioned bot — its persona drives the reply, which
 is attributed to it in the transcript. Routing happens at LLM-call time (the
 prompt builder resolves the trailing user message), so every surface (web,
-Telegram, queued injections, resumed turns) gets it without plumbing.
+queued injections, resumed turns) gets it without plumbing.
 """
 
 from __future__ import annotations
@@ -73,7 +73,7 @@ def coordinator_identity() -> dict | None:
         from ..server.project_store import bot_handle_from_name
 
         coord = getattr(load_cached(), "coordinator", None)
-        if coord is None or not coord.enabled:
+        if coord is None:
             return None
         name = (coord.name or "").strip() or "Main"
         return {"id": "main", "handle": bot_handle_from_name(name), "name": name}

@@ -607,15 +607,14 @@ def create_app(
         app.state.browser_manager = browser_manager
 
     # Coordinator (master chat) — one session wired to nexus_sessions /
-    # session_dispatch tools and the sweep heartbeat driver via the
-    # module-level service handle in nexus.coordinator.
-    if getattr(nexus_cfg, "coordinator", None) is not None and nexus_cfg.coordinator.enabled:
+    # session_dispatch tools via the module-level service handle in
+    # nexus.coordinator.
+    if getattr(nexus_cfg, "coordinator", None) is not None:
         from ..coordinator import CoordinatorService, set_service
 
         coordinator = CoordinatorService(sessions, agent, job_tracker)
         try:
             coordinator.ensure_session()
-            coordinator.adopt_dm_bindings()
         except Exception:
             log.exception("coordinator: master session provisioning failed")
         set_service(coordinator)
@@ -638,6 +637,7 @@ def create_app(
     from .routes.chat_stream import router as chat_stream_router
     from .routes.config import router as config_router
     from .routes.cookies import router as cookies_router
+    from .routes.costs import router as costs_router
     from .routes.credentials import router as credentials_router
     from .routes.dream import router as dream_router
     from .routes.ext import router as ext_router
@@ -661,7 +661,6 @@ def create_app(
     from .routes.settings import router as settings_router
     from .routes.site_credentials import router as site_credentials_router
     from .routes.skill_wizard import router as skill_wizard_router
-    from .routes.telegram import router as telegram_router
     from .routes.tts import router as tts_router
     from .routes.tunnel import router as tunnel_router
     from .routes.update import router as update_router
@@ -698,6 +697,7 @@ def create_app(
     app.include_router(providers_router)
     app.include_router(credentials_router)
     app.include_router(site_credentials_router)
+    app.include_router(costs_router)
     app.include_router(models_router)
     app.include_router(local_llm_router)
     app.include_router(mlx_router)
@@ -705,7 +705,6 @@ def create_app(
     app.include_router(push_router)
     app.include_router(skill_wizard_router)
     app.include_router(tunnel_router)
-    app.include_router(telegram_router)
     app.include_router(tts_router)
     app.include_router(webhook_router)
     app.include_router(broker_router)

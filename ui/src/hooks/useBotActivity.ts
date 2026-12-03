@@ -3,7 +3,7 @@
  *
  * Feeds the animated state on bot rows and bot cards. Derived entirely from
  * the cross-session notifications channel, so it is correct for turns the user
- * did not start: a Telegram message, a scheduled run, a coordinator dispatch.
+ * did not start: a coordinator dispatch, a scheduled run, another surface.
  *
  * Sources (all already on the global channel — see
  * `session_store/pubsub._GLOBAL_HITL_KINDS`):

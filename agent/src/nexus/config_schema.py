@@ -144,8 +144,7 @@ class AgentConfig(BaseModel):
     # bot's reply @mentions a colleague, the colleague answers in turn —
     # this cap keeps bots from conversing forever; when it's reached the
     # chat shows a cap note and the user can grant more rounds
-    # (POST /sessions/{sid}/team/continue, or replying "continuar" on
-    # Telegram). 0 disables the cascade entirely.
+    # (POST /sessions/{sid}/team/continue). 0 disables the cascade entirely.
     bot_cascade_max: int = 15
     # Model id (matches a [[models]] entry) used for context summarization.
     # Summarization runs on the critical path of a user turn and only needs
@@ -470,44 +469,12 @@ class BrokerConfig(BaseModel):
     poll_interval_seconds: int = 30
 
 
-class TelegramConfig(BaseModel):
-    enabled: bool = False
-    # Env var (or ~/.nexus/secrets.toml key) holding the bot token — never inline.
-    bot_token_env: str = "TELEGRAM_BOT_TOKEN"
-    allowed_user_ids: list[int] = Field(default_factory=list)
-    poll_timeout_seconds: int = 25
-    # Progressively edit the reply message as the agent streams.
-    stream_edits: bool = True
-    # Optional httpx proxy for regions where api.telegram.org is unreachable.
-    proxy_url: str = ""
-    # Reply "not authorized" to ignored users (off = silently ignore).
-    deny_message: bool = True
-    # Reaction placed on each accepted message (👀) while its turn runs;
-    # must be one of Telegram's bot-allowed reaction emojis. Empty = no ack.
-    ack_reaction: str = "👀"
-    # Voice notes are transcribed into the turn; when true, the reply is
-    # also synthesized (TTS) and sent back as a voice note.
-    voice_replies: bool = True
-    # LLM rewrite of voice replies for natural speech: "auto" only when
-    # the reply is messy (markdown/emoji/units), "always" every reply,
-    # "off" never. Uses [tts].ack_model.
-    voice_speechify: Literal["auto", "always", "off"] = "auto"
-    # Voice-note content: "answer" condenses the reply into a question-
-    # aware spoken answer via the ack model (the chat already shows the
-    # full text); "read" speaks the reply as-is.
-    voice_reply_mode: Literal["answer", "read"] = "answer"
-    # Mirror web-UI turns to the bound chat: the user's message is echoed
-    # and the streamed reply quotes it. Applies to a binding's active
-    # session (DM master chat or topic).
-    web_sync: bool = True
-
-
 class CoordinatorConfig(BaseModel):
     """The coordinator ("master chat") — one designated session that can
-    inspect projects/sessions, dispatch turns into them, and sweep
-    proactively. Bound to the owner's Telegram DM when Telegram is on."""
+    inspect projects/sessions and dispatch turns into them."""
 
-    enabled: bool = False
+    # The coordinator is always on — it is a structural feature (the
+    # "main" bot), not a toggle.
     # Session id of the master chat; auto-provisioned (and persisted here)
     # on first use when empty.
     session_id: str = ""
@@ -516,20 +483,9 @@ class CoordinatorConfig(BaseModel):
     # Free-text personality: tone, how it addresses you, focus areas.
     # Injected into the coordinator's system prompt verbatim.
     persona: str = ""
-    # Periodic read-only sweep that digests activity and messages you on
-    # Telegram. 0 disables sweeps regardless of the driver schedule.
-    sweep_interval_minutes: int = 120
-    # Local-time window during which sweeps stay silent ("23:00-08:00").
-    quiet_hours: str = ""
     # session_dispatch tool names that run without asking (HITL) — empty
     # means every dispatch with side effects asks first.
     auto_approve: list[str] = Field(default_factory=list)
-    # Model id (matches a [[models]] entry) used for the periodic sweep.
-    # A sweep reads state and writes a <150-word digest, so it does not need
-    # the main reasoning model; it is also the most frequent LLM work in the
-    # app. Empty = use agent.default_model. Same pattern as
-    # [agent].compact_model and [tts].ack_model.
-    sweep_model: str = ""
 
 
 class BrowserConfig(BaseModel):
@@ -646,18 +602,44 @@ class RoutingFallback(BaseModel):
     model: str = ""
 
 
+class AutoRoutingConfig(BaseModel):
+    """Automatic (capability-based) routing strategy for ``mode = "auto"``.
+
+    The engine classifies each turn from cheap deterministic signals
+    (attachments, estimated size, code/reasoning patterns) and picks the best
+    available model by capability gate + tier ranking. See
+    ``nexus/routing/auto.py``.
+    """
+
+    # When True, user-defined rules are evaluated first and the auto engine
+    # only runs when no rule matches. Default False = full auto (the rules
+    # table is ignored).
+    rules_first: bool = False
+    # Model ids the auto engine must never pick.
+    exclude: list[str] = Field(default_factory=list)
+    # Daily-spend USD threshold (CostTracker, ``~/.nexus/routing_costs.db``).
+    # 0 = budget guard off. When the day's spend reaches this, the engine
+    # demotes to the cheapest capable model.
+    budget_usd: float = 0.0
+    # Estimated input tokens above which a turn is classified "long input"
+    # (prefers heavy-tier / large-context models).
+    long_input_tokens: int = 8000
+
+
 class RoutingConfig(BaseModel):
     """Model routing configuration.
 
     Three modes:
     * ``"user-defined"`` — evaluate routing rules; fall back to default_model.
-    * ``"auto"`` — automatic routing based on model capabilities (future).
+    * ``"auto"`` — automatic routing based on model capabilities
+      (``auto.rules_first`` toggles whether user rules win first).
     * ``"manual"`` — always use agent.default_model; ignore rules.
     """
 
     mode: Literal["user-defined", "auto", "manual"] = "manual"
     rules: list[RoutingRule] = Field(default_factory=list)
     fallback: RoutingFallback = Field(default_factory=RoutingFallback)
+    auto: AutoRoutingConfig = Field(default_factory=AutoRoutingConfig)
 
 
 class NexusConfig(BaseModel):
@@ -676,7 +658,6 @@ class NexusConfig(BaseModel):
     mcp: McpConfig = Field(default_factory=McpConfig)
     delegate: DelegateConfig = Field(default_factory=DelegateConfig)
     broker: BrokerConfig = Field(default_factory=BrokerConfig)
-    telegram: TelegramConfig = Field(default_factory=TelegramConfig)
     coordinator: CoordinatorConfig = Field(default_factory=CoordinatorConfig)
     browser: BrowserConfig = Field(default_factory=BrowserConfig)
     server: ServerConfig = Field(default_factory=ServerConfig)

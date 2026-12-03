@@ -5,8 +5,7 @@ Three fixed costs that every LLM call paid:
 * the system-prompt + tool-schema overhead was a hardcoded 12,000 tokens that
   under-counted a default install by roughly 10,000, so every budget
   calculation believed there was more room than there was;
-* the full tool registry (~15K tokens of JSON) went to every session,
-  including a read-only coordinator sweep that may use almost none of it;
+* the full tool registry (~15K tokens of JSON) went to every session;
 * the skills catalog rendered 49 untruncated descriptions, ~3.4K tokens —
   more than the identity block.
 """
@@ -128,15 +127,6 @@ def test_registry_without_specs_is_left_alone() -> None:
             raise AssertionError("should not unregister without specs()")
 
     _apply_tool_allowlist(_NoSpecs(), {"a"})
-
-
-def test_sweep_toolset_is_small_and_read_only() -> None:
-    from nexus.coordinator import SWEEP_TOOLS
-
-    assert "nexus_sessions" in SWEEP_TOOLS
-    assert "session_dispatch" not in SWEEP_TOOLS, "a sweep must not dispatch"
-    for writable in ("terminal", "vault_write", "datatable_manage", "dashboard_manage"):
-        assert writable not in SWEEP_TOOLS
 
 
 # ── skill blurb ────────────────────────────────────────────────────────────

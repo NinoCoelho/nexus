@@ -45,13 +45,13 @@ from .config_schema import (  # noqa: F401
     DelegateAgentConfig,
     DelegateConfig,
     BrokerConfig,
-    TelegramConfig,
     BrowserConfig,
     ServerConfig,
     PushConfig,
     ApnsSettings,
     RoutingRule,
     RoutingFallback,
+    AutoRoutingConfig,
     RoutingConfig,
     NexusConfig,
     default_config,
@@ -239,26 +239,13 @@ def _cfg_to_dict(cfg: NexusConfig) -> dict[str, Any]:
             "url": cfg.broker.url,
             "poll_interval_seconds": cfg.broker.poll_interval_seconds,
         },
-        "telegram": {
-            "enabled": cfg.telegram.enabled,
-            "bot_token_env": cfg.telegram.bot_token_env,
-            "allowed_user_ids": cfg.telegram.allowed_user_ids,
-            "poll_timeout_seconds": cfg.telegram.poll_timeout_seconds,
-            "stream_edits": cfg.telegram.stream_edits,
-            "proxy_url": cfg.telegram.proxy_url,
-            "deny_message": cfg.telegram.deny_message,
-            "ack_reaction": cfg.telegram.ack_reaction,
-            "voice_replies": cfg.telegram.voice_replies,
-            "voice_speechify": cfg.telegram.voice_speechify,
-            "voice_reply_mode": cfg.telegram.voice_reply_mode,
-        },
         "coordinator": {
-            "enabled": cfg.coordinator.enabled,
+            # `enabled` was removed (the coordinator is always on); stale
+            # lines in existing configs are ignored by the pydantic model
+            # and disappear on the next save.
             "session_id": cfg.coordinator.session_id,
             "name": cfg.coordinator.name,
             "persona": cfg.coordinator.persona,
-            "sweep_interval_minutes": cfg.coordinator.sweep_interval_minutes,
-            "quiet_hours": cfg.coordinator.quiet_hours,
             "auto_approve": cfg.coordinator.auto_approve,
         },
         "browser": {
@@ -295,6 +282,15 @@ def _cfg_to_dict(cfg: NexusConfig) -> dict[str, Any]:
             ],
             "fallback": {
                 "model": cfg.routing.fallback.model,
+            },
+            # Auto-routing strategy ([routing.auto]). Every field must be
+            # serialized — a missing key is silently wiped on the next
+            # settings save (the [delegate] lesson).
+            "auto": {
+                "rules_first": cfg.routing.auto.rules_first,
+                "exclude": list(cfg.routing.auto.exclude),
+                "budget_usd": cfg.routing.auto.budget_usd,
+                "long_input_tokens": cfg.routing.auto.long_input_tokens,
             },
         },
     }
@@ -546,15 +542,10 @@ def _parse(raw: dict[str, Any]) -> NexusConfig:
         delegate_agents[aname] = DelegateAgentConfig(**adata)
     delegate = DelegateConfig(agents=delegate_agents, **delegate_raw)
     broker = BrokerConfig(**dict(raw.get("broker", {})))
-    telegram_raw = dict(raw.get("telegram", {}))
-    if isinstance(telegram_raw.get("allowed_user_ids"), list):
-        telegram_raw["allowed_user_ids"] = [
-            int(u) for u in telegram_raw["allowed_user_ids"] if str(u).strip()
-        ]
-    telegram = TelegramConfig(**telegram_raw)
     routing_raw = dict(raw.get("routing", {}))
     routing_rules_raw = routing_raw.pop("rules", []) or []
     routing_fallback_raw = routing_raw.pop("fallback", {}) or {}
+    routing_auto_raw = routing_raw.pop("auto", {}) or {}
     routing_rules: list[RoutingRule] = []
     for rule_data in routing_rules_raw:
         if isinstance(rule_data, dict):
@@ -563,6 +554,7 @@ def _parse(raw: dict[str, Any]) -> NexusConfig:
     routing = RoutingConfig(
         rules=routing_rules,
         fallback=routing_fallback,
+        auto=AutoRoutingConfig(**routing_auto_raw),
         **routing_raw
     )
     return NexusConfig(
@@ -581,7 +573,6 @@ def _parse(raw: dict[str, Any]) -> NexusConfig:
         mcp=mcp,
         delegate=delegate,
         broker=broker,
-        telegram=telegram,
         coordinator=CoordinatorConfig(**dict(raw.get("coordinator", {}))),
         browser=BrowserConfig(**dict(raw.get("browser", {}))),
         server=ServerConfig(**dict(raw.get("server", {}))),

@@ -52,7 +52,7 @@ plus a React 19 + Vite web UI (~97k LOC, 451 files, 82 stylesheets). It stores
 everything the user owns as markdown in a vault (`~/.nexus/vault/`) with FTS5
 search, a backlinks graph and a knowledge graph on top. The agent writes its own
 skills, drives a real Chrome over CDP, runs scheduled background work, and is
-reachable from the web UI, a Chrome side panel, an iOS app and Telegram.
+reachable from the web UI, a Chrome side panel and an iOS app.
 
 It depends on **loom** (`github.com/NinoCoelho/loom`, ~20k LOC / 157 modules /
 49 test files), pulled from GitHub by `agent/pyproject.toml:89`.
@@ -82,7 +82,7 @@ MLX, which shipped.
 | Platform | **Web UI is the product.** Uplift React; harden the HTTP/SSE API as a clean native-client contract; iOS is client #2. macOS-native-first is shelved. |
 | Loom | **Absorb into Nexus.** Vendor what is used, delete the GitHub dependency and the `_loom_bridge` adapter seam. |
 | Chat model | **One endless thread per bot.** Existing extra chats archived (never deleted), fully searchable via `history_recall`. |
-| Keep | Telegram gateway; Teams / group chats. |
+| Keep | Teams / group chats. |
 | Discontinued | **Hosted webhook broker** (`nexus/broker/`) and **Workflows in full — engine, triggers, routes and editor** (~15,600 LOC). Recurring agent work survives via `manage_heartbeat` and calendar events. |
 | Model routing | **Consolidate the 9 existing ad-hoc model slots into one capability-aware `ModelRouter` with explicit fallback chains.** Cheap/local models do maintenance work; the chat model stays premium. |
 | Plan/execute modes | **No user-facing modes**, and the dead `PlannerAgent` is **deleted**. The only user-facing controls are a per-bot *effort profile* and, optionally, a *read-only* toggle (consequence-based, not strategy-based). |

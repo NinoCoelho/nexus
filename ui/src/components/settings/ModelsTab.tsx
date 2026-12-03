@@ -4,6 +4,7 @@ import LocalModels from "../LocalModels";
 import ModelsSection from "../ModelsSection";
 import ProvidersList from "./ProvidersList";
 import RoutingSection from "./RoutingSection";
+import CostsSection from "./CostsSection";
 import SettingsSection from "./SettingsSection";
 
 interface Props {
@@ -18,6 +19,7 @@ export default function ModelsTab({ routing, providers, models, onRefresh }: Pro
   return (
     <>
       <RoutingSection models={models} />
+      <CostsSection />
 
       <SettingsSection
         title={t("settings:modelsTab.cloudProvidersTitle")}

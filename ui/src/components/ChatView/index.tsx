@@ -133,7 +133,7 @@ export interface Message {
    * chat's owner. Renders the `@handle · Name` chip on the bubble. */
   bot?: { id: string; handle: string; name: string } | null;
   /** Surface this message originated from ("chrome-extension" | "ios" |
-   * "telegram" | "web" | …). Badged only when different from "web". */
+   * "ios" | "web" | …). Badged only when different from "web". */
   origin?: string;
   /** Team-pass handle ("@handle") on synthetic group-chat passes. Set
    * from the server's structured field (history + live events); the

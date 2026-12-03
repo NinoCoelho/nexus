@@ -33,7 +33,7 @@ export interface SessionMessage {
    * bot other than the chat's owner; null on the owner's own replies. */
   bot?: { id: string; handle: string; name: string } | null;
   /** Originating surface of this message ("web" | "chrome-extension" |
-   * "ios" | "telegram" | …) — absent on older backends. */
+   * "ios" | …) — absent on older backends. */
   origin?: string | null;
   /** Team-pass handle ("@handle") when this user row was a synthetic
    * group-chat pass — the raw `<!-- nx:team -->` marker is stripped

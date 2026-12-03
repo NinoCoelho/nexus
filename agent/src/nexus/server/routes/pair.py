@@ -133,8 +133,7 @@ def _feature_flags(cfg: Any) -> dict[str, bool]:
     return {
         "browser": bool(getattr(browser, "enabled", False)),
         "browser_remote_control": bool(getattr(browser, "remote_control", False)),
-        "coordinator": bool(getattr(getattr(cfg, "coordinator", None), "enabled", False)),
-        "telegram": bool(getattr(getattr(cfg, "telegram", None), "enabled", False)),
+        "coordinator": True,
         "push_apns": push_apns.is_configured(),
         "tts": _tts_available(cfg),
     }

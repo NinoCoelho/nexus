@@ -307,6 +307,12 @@ async def get_routing_rules(app_state: dict[str, Any] = Depends(get_app_state)) 
         "fallback": {
             "model": cfg.routing.fallback.model,
         },
+        "auto": {
+            "rules_first": cfg.routing.auto.rules_first,
+            "exclude": list(cfg.routing.auto.exclude),
+            "budget_usd": cfg.routing.auto.budget_usd,
+            "long_input_tokens": cfg.routing.auto.long_input_tokens,
+        },
     }
 
 
@@ -409,7 +415,7 @@ async def set_routing_mode(
     body: dict[str, Any],
     app_state: dict[str, Any] = Depends(get_app_state),
 ) -> dict[str, Any]:
-    """Set the routing mode."""
+    """Set the routing mode (and optionally the auto rules_first toggle)."""
     from ...config_file import load as load_cfg, save as save_cfg
     cfg = app_state["cfg"] or load_cfg()
 
@@ -418,10 +424,15 @@ async def set_routing_mode(
         raise HTTPException(400, "mode must be user-defined, auto, or manual")
 
     cfg.routing.mode = mode
+    if "rules_first" in body:
+        cfg.routing.auto.rules_first = bool(body["rules_first"])
     save_cfg(cfg)
     app_state["cfg"] = cfg
 
-    return {"mode": cfg.routing.mode}
+    return {
+        "mode": cfg.routing.mode,
+        "rules_first": cfg.routing.auto.rules_first,
+    }
 
 
 @router.post("/routing/test")
@@ -429,61 +440,52 @@ async def test_routing_rules(
     body: dict[str, Any],
     app_state: dict[str, Any] = Depends(get_app_state),
 ) -> dict[str, Any]:
-    """Test which rule would match a given message."""
+    """Preview which model routing would pick for a message.
+
+    Runs the real pipeline (rules + auto engine) — NOT a placeholder
+    matcher, so the preview can never drift from what turns actually do.
+    """
     from ...config_file import load as load_cfg
+    from ...routing.pipeline import select_turn_model
+
     cfg = app_state["cfg"] or load_cfg()
 
     message = body.get("message", "")
-    context = body.get("context", {})
+    surface = body.get("surface", "web")
+    history_length = int(body.get("history_length", 0) or 0)
+    attachment_types = body.get("attachment_types", []) or []
+    model_id = body.get("model_id", "") or cfg.agent.default_model or ""
 
-    # Sort rules by priority (higher first)
-    sorted_rules = sorted(
-        enumerate(cfg.routing.rules),
-        key=lambda x: x[1].priority,
-        reverse=True,
+    # Availability filter: only configured + registered models are
+    # candidates. When the registry isn't wired (tests) skip the filter.
+    registry = app_state.get("prov_reg")
+
+    # Stub attachment parts so the pipeline reads their kinds.
+    class _Part:
+        def __init__(self, kind: str) -> None:
+            self.kind = kind
+
+    parts = [_Part(k) for k in attachment_types if k]
+    if not parts and bool(body.get("has_attachments", False)):
+        # Body asserted attachments without types — stub one so the
+        # pipeline sees has_attachments=True.
+        parts = [_Part("document")]
+
+    result = select_turn_model(
+        message=message,
+        session_id=body.get("session_id", "") or "preview",
+        project_id=body.get("project_id"),
+        attachment_parts=parts,
+        history_length=history_length,
+        surface=surface,
+        model_id=model_id,
+        registry=registry,
     )
-
-    # Find first matching rule
-    matched_rule = None
-    matched_index = None
-
-    for index, rule in sorted_rules:
-        if not rule.enabled:
-            continue
-
-        # Simple matching logic - check if all match criteria are satisfied
-        # This is a placeholder - actual routing logic would be more sophisticated
-        all_match = True
-        for key, value in rule.match.items():
-            if key == "message_contains":
-                if value.lower() not in message.lower():
-                    all_match = False
-                    break
-            elif key == "message_length":
-                if len(message) < value:
-                    all_match = False
-                    break
-            elif key in context:
-                if context[key] != value:
-                    all_match = False
-                    break
-
-        if all_match:
-            matched_rule = rule
-            matched_index = index
-            break
-
-    if matched_rule:
-        return {
-            "matched": True,
-            "rule_index": matched_index,
-            "rule_name": matched_rule.name,
-            "model": matched_rule.model,
-        }
-    else:
-        fallback_model = cfg.routing.fallback.model or cfg.agent.default_model
-        return {
-            "matched": False,
-            "model": fallback_model,
-            "reason": "No rules matched, using fallback",
-        }
+    return {
+        "mode": cfg.routing.mode,
+        "model": result.model_id,
+        "matched_rule": result.matched_rule,
+        "signal": result.signal,
+        "reason": result.reason,
+        "routed": result.routed,
+    }

@@ -15,7 +15,7 @@ export interface QueuedMessage {
   qid?: string;
   text: string;
   /** Originating surface when the queued message came from another client
-   * (Telegram / Chrome panel / iOS) — carried onto the injected bubble. */
+   * (Chrome panel / iOS) — carried onto the injected bubble. */
   origin?: string;
 }
 

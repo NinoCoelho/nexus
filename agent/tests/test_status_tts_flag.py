@@ -82,7 +82,7 @@ def test_status_still_carries_all_previous_fields() -> None:
     for key in ("ok", "version", "machine_name", "tailnet_ip", "port", "features"):
         assert key in body
     assert body["ok"] is True
-    for flag in ("browser", "browser_remote_control", "coordinator", "telegram",
+    for flag in ("browser", "browser_remote_control", "coordinator",
                  "push_apns"):
         assert flag in body["features"]
 

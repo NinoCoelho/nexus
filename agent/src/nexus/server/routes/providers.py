@@ -118,9 +118,10 @@ async def probe_local_models(
         cand = urlunsplit((scheme, f"{host}:{port}", path, "", "")).rstrip("/")
         try:
             r = await client.get(f"{cand}/models", headers=headers)
-        except _httpx.ConnectError:
-            continue
-        except _httpx.TimeoutException:
+        except _httpx.TransportError:
+            # ConnectError (nothing listening), timeouts, and protocol-level
+            # drops (RemoteProtocolError — a non-LLM service occupies the
+            # port and closes the connection) all mean "not a model server".
             continue
         if r.status_code != 200:
             continue
@@ -145,9 +146,10 @@ async def _heal_local_base_url(
     """Probe well-known local LLM ports and adopt the first live one.
 
     Only fires for anonymous providers on localhost whose configured port
-    just refused the connection. On success the corrected ``base_url`` is
-    persisted to config.toml and the provider registry is rebuilt, so the
-    runtime uses the healed URL immediately — not just this probe.
+    just refused the connection (or dropped it without answering). On success
+    the corrected ``base_url`` is persisted to config.toml and the provider
+    registry is rebuilt, so the runtime uses the healed URL immediately — not
+    just this probe.
     """
     if getattr(p, "auth_kind", "api") != "anonymous":
         return None
@@ -296,7 +298,7 @@ async def list_provider_models(
                 base = p.base_url.rstrip("/")
                 try:
                     r = await client.get(f"{base}/models", headers=headers)
-                except _httpx.ConnectError:
+                except _httpx.TransportError:
                     # Local servers (LM Studio / Bionic, vLLM) move between
                     # ports across restarts and the wizard's catalog default
                     # is frequently stale. Probe the well-known ports and
@@ -728,9 +730,9 @@ async def wizard_apply(
         async with _httpx.AsyncClient(timeout=3.0) as probe_client:
             try:
                 alive = await probe_client.get(f"{base_url.rstrip('/')}/models")
-            except _httpx.ConnectError:
-                alive = None
-            except _httpx.TimeoutException:
+            except _httpx.TransportError:
+                # Refused, timed out, or accepted-then-dropped by some
+                # non-LLM service squatting on the port — all mean "dead".
                 alive = None
             if alive is None:
                 found = await probe_local_models(probe_client, base_url)

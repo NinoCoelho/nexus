@@ -41,22 +41,6 @@ log = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _maybe_sync_telegram(request: Request, session_id: str) -> None:
-    """Web→Telegram sync: ensure the reply streamer for a bound session.
-
-    When Telegram is active and this session is a binding's active
-    session (DM master chat or topic), the turn's reply — preceded by an
-    echo of the user's message — must reach the bound chat even if no
-    Telegram activity ever spawned a streamer. Best-effort; never raises.
-    """
-    try:
-        poller = getattr(request.app.state, "telegram_poller", None)
-        tg_router = getattr(poller, "router", None) if poller is not None else None
-        if tg_router is not None:
-            tg_router.ensure_session_streamer(session_id)
-    except Exception:
-        log.debug("telegram web-sync hook failed", exc_info=True)
-
 
 @router.post("/chat/stream")
 async def chat_stream_route(
@@ -109,7 +93,7 @@ async def chat_stream_route(
     # the web UI's global popup or push — owns a session's prompts. So it may
     # only describe a session this request creates. Now that the Chrome panel
     # opens a bot's one shared thread instead of minting a session per tab, a
-    # panel turn on a thread the web UI and Telegram also use must not restamp
+    # panel turn on a thread the web UI also uses must not restamp
     # it. (`get_or_create` only ever propagated this onto a row whose context
     # was NULL, so for every already-labelled session the guard is inert.)
     _surface_context = _SURFACE_CONTEXTS.get(_surface) if req.session_id is None else None
@@ -178,9 +162,7 @@ async def chat_stream_route(
                 },
             ))
             # The injection (``user_injected``, origin=web) may land after a
-            # turn that never had a streamer (e.g. coordinator dispatch) —
-            # make sure the echo + reply reach the bound chat.
-            _maybe_sync_telegram(request, session.id)
+            # turn that never had a streamer (e.g. coordinator dispatch).
 
             async def _queued_ack() -> AsyncIterator[str]:
                 yield (
@@ -365,7 +347,6 @@ async def chat_stream_route(
         # compacting (and, as a last resort, trimming) the history. It only
         # errors when the message itself cannot fit, so conversation length
         # alone can no longer block a turn.
-        # Shared with the Telegram gateway via services/turn_launcher.
         from ..services.turn_launcher import precheck_context_window
 
         idle_seconds: float | None = None
@@ -516,44 +497,28 @@ async def chat_stream_route(
         except Exception:  # noqa: BLE001, S110 — probing must never break a turn
             pass
 
-        # ── Model routing ────────────────────────────────────────────────────
-        # Apply routing rules to select the model for this turn.
-        # Only active when routing mode is not "manual".
-        matched_rule_name: str | None = None
+        # ── Model routing ────────────────────────────────────────────────
+        # Single chokepoint (routing/pipeline.py), same as launch_turn.
+        # ``model_for_turn`` is a local copy — assigning ``resolved_model_id``
+        # here would make Python treat it as generator-local, and the early
+        # reads above (oversize/context-error paths) would raise
+        # UnboundLocalError before this line ever runs.
+        routing_result = None
+        model_for_turn = resolved_model_id
         try:
-            from ...routing import ModelRouter, RoutingContext
+            from ...routing.pipeline import select_turn_model
 
-            routing_ctx = RoutingContext(
+            routing_result = select_turn_model(
                 message=req.message,
                 session_id=session.id,
                 project_id=session.project_id,
-                has_attachments=bool(attachment_parts),
-                attachment_types=[
-                    getattr(p, "kind", "")
-                    for p in (attachment_parts or [])
-                    if hasattr(p, "kind")
-                ],
+                attachment_parts=attachment_parts,
                 history_length=len(pre_turn_history),
                 surface=_surface,
+                model_id=resolved_model_id or "",
+                agent=a,
             )
-
-            router = ModelRouter(
-                rules=[],  # Rules come from config, not passed here
-                default_model=resolved_model_id or "",
-            )
-
-            routed_model, matched_rule_name = router.select_model(
-                routing_ctx, default_model=resolved_model_id or ""
-            )
-
-            # Use routed model if one was selected
-            if routed_model:
-                if matched_rule_name:
-                    log.info(
-                        f"Model routing: rule '{matched_rule_name}' selected {routed_model} "
-                        f"for session {session.id}"
-                    )
-                resolved_model_id = routed_model
+            model_for_turn = routing_result.model_id
         except Exception:
             log.debug("Model routing failed, using default model", exc_info=True)
             # On error, keep using the original resolved_model_id
@@ -565,7 +530,7 @@ async def chat_stream_route(
             session_id=session.id,
             message=_effective_message,
             context=session.context or "",
-            model_id=resolved_model_id,
+            model_id=model_for_turn,
             pre_turn_history=pre_turn_history,
             attachment_parts=attachment_parts or None,
             resume_working_messages=_resume_loom_msgs,
@@ -574,12 +539,11 @@ async def chat_stream_route(
             publish_job_event=_publish_job_event,
             is_voice=is_voice,
             origin=_surface,
+            routing=(
+                routing_result.as_event_payload() if routing_result else None
+            ),
         )
         runner.start()
-        # turn_started is already on the bus (replay buffer) — spawning the
-        # Telegram streamer now replays it first, so the user-message echo
-        # lands before the streamed reply quotes it.
-        _maybe_sync_telegram(request, session.id)
 
         # Mention routing marker: when this message @mentions another bot
         # (or the coordinator by name), its persona answers. Published on the

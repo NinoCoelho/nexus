@@ -24,14 +24,21 @@ export interface RoutingRulesConfig {
   fallback: {
     model: string;
   };
+  auto: {
+    rules_first: boolean;
+    exclude: string[];
+    budget_usd: number;
+    long_input_tokens: number;
+  };
 }
 
 export interface TestRoutingResult {
-  matched: boolean;
-  rule_index?: number;
-  rule_name?: string;
+  mode: "user-defined" | "auto" | "manual";
   model: string;
-  reason?: string;
+  matched_rule?: string | null;
+  signal?: string | null;
+  reason?: string | null;
+  routed: boolean;
 }
 
 export async function getRouting(): Promise<RoutingConfig> {
@@ -91,11 +98,17 @@ export async function deleteRoutingRule(index: number): Promise<void> {
   if (!res.ok) throw new Error(`Failed to delete routing rule: ${res.status}`);
 }
 
-export async function setRoutingMode(mode: "user-defined" | "auto" | "manual"): Promise<{ mode: string }> {
+export async function setRoutingMode(
+  mode: "user-defined" | "auto" | "manual",
+  rulesFirst?: boolean,
+): Promise<{ mode: string; rules_first: boolean }> {
   const res = await fetch(`${BASE}/routing/mode`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ mode }),
+    body: JSON.stringify({
+      mode,
+      ...(rulesFirst !== undefined ? { rules_first: rulesFirst } : {}),
+    }),
   });
   if (!res.ok) throw new Error(`Failed to set routing mode: ${res.status}`);
   return res.json();

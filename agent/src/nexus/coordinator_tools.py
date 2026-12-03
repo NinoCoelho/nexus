@@ -229,8 +229,6 @@ async def handle_teams(args: dict[str, Any], current_session_id: str | None) -> 
     service = get_service()
     if service is None:
         return _unavailable()
-    if not service.config.enabled:
-        return json.dumps({"ok": False, "error": "coordinator disabled in config"})
     if not service.is_coordinator(current_session_id):
         return json.dumps(
             {"ok": False, "error": "only the coordinator (master chat) may manage teams"}
@@ -383,8 +381,6 @@ async def handle_bot_config(args: dict[str, Any], current_session_id: str | None
     service = get_service()
     if service is None:
         return _unavailable()
-    if not service.config.enabled:
-        return json.dumps({"ok": False, "error": "coordinator disabled in config"})
     if not service.is_coordinator(current_session_id):
         return json.dumps(
             {
@@ -541,8 +537,6 @@ async def handle_nexus_sessions(args: dict[str, Any], current_session_id: str | 
     service = get_service()
     if service is None:
         return _unavailable()
-    if not service.config.enabled:
-        return json.dumps({"ok": False, "error": "coordinator disabled in config"})
     if not service.is_coordinator(current_session_id):
         return json.dumps(
             {
@@ -566,8 +560,6 @@ async def handle_session_dispatch(args: dict[str, Any], current_session_id: str 
     service = get_service()
     if service is None:
         return _unavailable()
-    if not service.config.enabled:
-        return json.dumps({"ok": False, "error": "coordinator disabled in config"})
     if not service.is_coordinator(current_session_id):
         return json.dumps(
             {

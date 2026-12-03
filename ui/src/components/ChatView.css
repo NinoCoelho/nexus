@@ -87,7 +87,7 @@
 }
 
 /* Cross-surface origin — the message came from a client other than this
- * web UI (Chrome panel / iOS / Telegram). Discreet pill near the label. */
+ * web UI (Chrome panel / iOS). Discreet pill near the label. */
 .user-msg-origin {
   font-size: 10px;
   padding: 1px 7px;

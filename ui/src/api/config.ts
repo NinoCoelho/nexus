@@ -84,36 +84,10 @@ export interface McpConfig {
   server_auth_token: string;
 }
 
-export interface TelegramConfig {
-  enabled: boolean;
-  /** Env-var / secrets.toml key holding the bot token (never inline). */
-  bot_token_env: string;
-  /** Synthesized presence flag — the token value never round-trips. */
-  has_token?: boolean;
-  allowed_user_ids: number[];
-  poll_timeout_seconds: number;
-  stream_edits: boolean;
-  proxy_url: string;
-  deny_message: boolean;
-  /** Reaction emoji acking each accepted message (👀); empty = no ack. */
-  ack_reaction: string;
-  /** Voice notes get transcribed; the reply is also TTS'd back as a voice note. */
-  voice_replies: boolean;
-  /** LLM rewrite of voice replies for natural speech: auto | always | off. */
-  voice_speechify: "auto" | "always" | "off";
-  /** Voice-note content: "answer" condenses into a spoken answer; "read" speaks the reply. */
-  voice_reply_mode: "answer" | "read";
-  /** Mirror web-UI turns to the bound chat (echo + quoted streamed reply). */
-  web_sync: boolean;
-}
-
 export interface CoordinatorConfig {
-  enabled: boolean;
   session_id: string;
   name: string;
   persona: string;
-  sweep_interval_minutes: number;
-  quiet_hours: string;
   auto_approve: string[];
 }
 
@@ -126,7 +100,6 @@ export interface Config {
   search?: SearchConfig;
   ui?: UIConfig;
   mcp?: McpConfig;
-  telegram?: TelegramConfig;
   coordinator?: CoordinatorConfig;
 }
 
@@ -147,9 +120,7 @@ export interface ConfigPatch {
     server_expose?: string[];
     server_auth_token?: string;
   };
-  telegram?: Partial<Omit<TelegramConfig, "has_token">>;
-  coordinator?: Partial<Omit<CoordinatorConfig, "session_id">>;
-}
+  coordinator?: Partial<Omit<CoordinatorConfig, "session_id">>;}
 
 export async function getConfig(): Promise<Config> {
   const res = await fetch(`${BASE}/config`);

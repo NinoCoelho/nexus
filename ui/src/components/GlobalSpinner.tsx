@@ -57,7 +57,6 @@ const TYPE_ICON: Record<string, typeof Activity> = {
   dream: Moon,
   heartbeat: HeartPulse,
   calendar: Calendar,
-  coordinator_sweep: Sparkles,
   dashboard_op: LayoutDashboard,
   vault_dispatch: Workflow,
   skill_wizard: Sparkles,

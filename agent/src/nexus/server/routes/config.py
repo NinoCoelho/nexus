@@ -18,7 +18,7 @@ router = APIRouter()
 def _redact_cfg(cfg: Any) -> dict[str, Any]:
     if cfg is None:
         return {}
-    from ...secrets import get as secrets_get, resolve as secrets_resolve
+    from ...secrets import get as secrets_get
 
     out: dict[str, Any] = {
         "agent": cfg.agent.model_dump(),
@@ -98,34 +98,12 @@ def _redact_cfg(cfg: Any) -> dict[str, Any]:
             "server_expose": mcp.server_expose,
             "server_auth_token": "***" if mcp.server_auth_token else "",
         }
-    tg = getattr(cfg, "telegram", None)
-    if tg is not None:
-        out["telegram"] = {
-            "enabled": tg.enabled,
-            "bot_token_env": tg.bot_token_env,
-            # Synthesized presence flag — the token value never round-trips.
-            # resolve() mirrors the poller: env var first, then secrets file.
-            "has_token": bool(secrets_resolve(tg.bot_token_env)),
-            "allowed_user_ids": tg.allowed_user_ids,
-            "poll_timeout_seconds": tg.poll_timeout_seconds,
-            "stream_edits": tg.stream_edits,
-            "proxy_url": tg.proxy_url,
-            "deny_message": tg.deny_message,
-            "ack_reaction": tg.ack_reaction,
-            "voice_replies": tg.voice_replies,
-            "voice_speechify": tg.voice_speechify,
-            "voice_reply_mode": tg.voice_reply_mode,
-            "web_sync": tg.web_sync,
-        }
     coord = getattr(cfg, "coordinator", None)
     if coord is not None:
         out["coordinator"] = {
-            "enabled": coord.enabled,
             "session_id": coord.session_id,
             "name": coord.name,
             "persona": coord.persona,
-            "sweep_interval_minutes": coord.sweep_interval_minutes,
-            "quiet_hours": coord.quiet_hours,
             "auto_approve": coord.auto_approve,
         }
     bcfg = getattr(cfg, "browser", None)
@@ -255,38 +233,12 @@ async def patch_config(
         }
         clean = {k: v for k, v in patch.items() if k in ALLOWED}
         raw["tts"] = {**existing, **clean}
-    if "telegram" in body:
-        existing = raw.get("telegram", {}) or {}
-        patch = body["telegram"] or {}
-        ALLOWED_TG = {
-            "enabled",
-            "bot_token_env",
-            "allowed_user_ids",
-            "poll_timeout_seconds",
-            "stream_edits",
-            "proxy_url",
-            "deny_message",
-            "ack_reaction",
-            "voice_replies",
-            "voice_speechify",
-            "voice_reply_mode",
-            "web_sync",
-        }
-        clean = {k: v for k, v in patch.items() if k in ALLOWED_TG}
-        if isinstance(clean.get("allowed_user_ids"), list):
-            clean["allowed_user_ids"] = [
-                int(u) for u in clean["allowed_user_ids"] if str(u).strip().lstrip("-").isdigit()
-            ]
-        raw["telegram"] = {**existing, **clean}
     if "coordinator" in body:
         existing = raw.get("coordinator", {}) or {}
         patch = body["coordinator"] or {}
         ALLOWED_COORD = {
-            "enabled",
             "name",
             "persona",
-            "sweep_interval_minutes",
-            "quiet_hours",
             "auto_approve",
         }
         clean = {k: v for k, v in patch.items() if k in ALLOWED_COORD}
@@ -344,10 +296,10 @@ async def patch_config(
 def _sync_coordinator_service(cfg: Any, request: Request) -> None:
     """(Re)wire the module-level coordinator service on config changes.
 
-    Enabling [coordinator] from the UI takes effect immediately — the
-    master session is provisioned and the tools/sweep driver see the
-    service. Disabling just drops the handle (turns tools read-only-off).
-    The provisioned session id is reflected back onto ``cfg`` so the PATCH
+    The coordinator is always on — a PATCH provisions the master session
+    on first use and retitles it when the configured name changed, so
+    edits from the UI take effect immediately (no restart). The
+    provisioned session id is reflected back onto ``cfg`` so the PATCH
     response (and app_state, which shares the object) isn't stale.
     """
     from ...coordinator import CoordinatorService, get_service, set_service
@@ -356,23 +308,20 @@ def _sync_coordinator_service(cfg: Any, request: Request) -> None:
     if coord is None:
         return
     svc = get_service()
-    if coord.enabled and svc is None:
+    if svc is None:
         try:
             svc = CoordinatorService(
                 request.app.state.sessions, request.app.state.agent, request.app.state.job_tracker
             )
             svc.ensure_session()
-            svc.adopt_dm_bindings()
             set_service(svc)
         except Exception:
             log.exception("config patch: coordinator service init failed")
-    elif not coord.enabled and svc is not None:
-        set_service(None)
     # Reflect the live master session id (provisioned just now or at boot)
     # back onto the in-memory config so GET/PATCH /config and the UI badge
     # are correct without a restart. ensure_session also retitles the chat
     # when the configured name changed.
-    if coord.enabled and svc is not None:
+    if svc is not None:
         try:
             svc.ensure_session()
         except Exception:

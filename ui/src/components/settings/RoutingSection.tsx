@@ -4,7 +4,6 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { useTranslation } from "react-i18next";
 import { Plus, Edit2, Trash2, GripVertical, TestTube2, AlertCircle } from "lucide-react";
 import {
   getRoutingRules,
@@ -28,7 +27,6 @@ interface Props {
 }
 
 export default function RoutingSection({ models }: Props) {
-  const { t } = useTranslation(["settings", "common"]);
   const toast = useToast();
   const [config, setConfig] = useState<RoutingRulesConfig | null>(null);
   const [loading, setLoading] = useState(true);
@@ -61,9 +59,22 @@ export default function RoutingSection({ models }: Props) {
   const handleModeChange = useCallback(
     async (mode: "user-defined" | "auto" | "manual") => {
       try {
-        await setRoutingMode(mode);
+        await setRoutingMode(mode, config?.auto?.rules_first);
         await loadConfig();
         toast.success("Routing mode updated");
+      } catch (err) {
+        toast.error("Failed to update routing mode");
+        console.error(err);
+      }
+    },
+    [config, loadConfig, toast],
+  );
+
+  const handleRulesFirstChange = useCallback(
+    async (checked: boolean) => {
+      try {
+        await setRoutingMode("auto", checked);
+        await loadConfig();
       } catch (err) {
         toast.error("Failed to update routing mode");
         console.error(err);
@@ -191,16 +202,35 @@ export default function RoutingSection({ models }: Props) {
                 type="button"
                 className={`mode-btn ${config.mode === "auto" ? "active" : ""}`}
                 onClick={() => handleModeChange("auto")}
-                disabled
-                title="Coming soon"
               >
                 Auto
-                <span className="mode-desc">Automatic selection</span>
+                <span className="mode-desc">Pick per message</span>
               </button>
             </div>
           </div>
 
-          {config.mode === "user-defined" && (
+          {config.mode === "auto" && (
+            <div className="auto-options">
+              <label className="auto-option">
+                <input
+                  type="checkbox"
+                  checked={config.auto?.rules_first ?? false}
+                  onChange={(e) => handleRulesFirstChange(e.target.checked)}
+                />
+                <span>
+                  Apply my rules first
+                  <span className="auto-option-hint">
+                    {config.auto?.rules_first
+                      ? "Rules are evaluated first; Auto picks when no rule matches."
+                      : "Full Auto: Nexus classifies each message (vision, code, long, reasoning, quick) and picks the best available model by capability and speed tier."}
+                  </span>
+                </span>
+              </label>
+            </div>
+          )}
+
+          {(config.mode === "user-defined" ||
+            (config.mode === "auto" && config.auto?.rules_first)) && (
             <>
               {/* Rules list */}
               <div className="rules-container">
@@ -277,61 +307,66 @@ export default function RoutingSection({ models }: Props) {
                   </div>
                 )}
               </div>
-
-              {/* Test section */}
-              <div className="test-section">
-                <h3>
-                  <TestTube2 size={18} />
-                  Test Rules
-                </h3>
-                <p className="test-hint">
-                  Enter a message to see which rule would match and which model would be
-                  selected
-                </p>
-                <div className="test-input-row">
-                  <input
-                    type="text"
-                    className="form-input"
-                    value={testMessage}
-                    onChange={(e) => setTestMessage(e.target.value)}
-                    placeholder="Type a test message..."
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        handleTestRules();
-                      }
-                    }}
-                  />
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    onClick={handleTestRules}
-                    disabled={testLoading || !testMessage.trim()}
-                  >
-                    Test
-                  </button>
-                </div>
-                {testResult && (
-                  <div className={`test-result ${testResult.matched ? "matched" : "fallback"}`}>
-                    {testResult.matched ? (
-                      <>
-                        <strong>Matched:</strong> {testResult.rule_name} (rule{" "}
-                        {testResult.rule_index})
-                        <br />
-                        <strong>Model:</strong> {testResult.model}
-                      </>
-                    ) : (
-                      <>
-                        <strong>No match</strong>
-                        <br />
-                        {testResult.reason}
-                        <br />
-                        <strong>Fallback model:</strong> {testResult.model}
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
             </>
+          )}
+
+          {/* Preview — runs the real pipeline (rules + auto engine), so it
+              can never drift from what turns actually do */}
+          {config.mode !== "manual" && (
+            <div className="test-section">
+              <h3>
+                <TestTube2 size={18} />
+                Preview Routing
+              </h3>
+              <p className="test-hint">
+                Enter a message to see which model would be selected
+              </p>
+              <div className="test-input-row">
+                <input
+                  type="text"
+                  className="form-input"
+                  value={testMessage}
+                  onChange={(e) => setTestMessage(e.target.value)}
+                  placeholder="Type a test message..."
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      handleTestRules();
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={handleTestRules}
+                  disabled={testLoading || !testMessage.trim()}
+                >
+                  Test
+                </button>
+              </div>
+              {testResult && (
+                <div className={`test-result ${testResult.routed ? "matched" : "fallback"}`}>
+                  <strong>Model:</strong> {testResult.model}
+                  {testResult.matched_rule && (
+                    <>
+                      <br />
+                      <strong>Rule:</strong> {testResult.matched_rule}
+                    </>
+                  )}
+                  {testResult.signal && (
+                    <>
+                      <br />
+                      <strong>Signal:</strong> {testResult.signal}
+                    </>
+                  )}
+                  {testResult.reason && (
+                    <>
+                      <br />
+                      {testResult.reason}
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           )}
         </div>
       </SettingsSection>

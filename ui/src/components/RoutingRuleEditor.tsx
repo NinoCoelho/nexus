@@ -2,7 +2,7 @@
  * Modal for creating/editing routing rules.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Plus, Trash2 } from "lucide-react";
 import type { Model, RoutingRule } from "../api";
