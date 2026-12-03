@@ -257,15 +257,19 @@ async def precheck_context_window(
                 # the small-model signature — surface it as a model problem,
                 # not a message problem.
                 from ...agent.loop.overflow import (
-                    OUTPUT_HEADROOM_TOKENS,
+                    output_headroom_for,
+                    profile_for_window,
                     tools_and_system_overhead,
                 )
 
-                overhead = tools_and_system_overhead()
+                profile = profile_for_window(ctx_window)
+                overhead = tools_and_system_overhead(profile)
                 log.error(
-                    "precheck: fixed cost (~%d overhead + %d headroom) fills the "
-                    "%d-token window — no turn can fit (session=%s)",
-                    overhead, OUTPUT_HEADROOM_TOKENS, ctx_window, session_id,
+                    "precheck: fixed cost (~%d overhead at the %s prompt profile "
+                    "+ %d headroom) fills the %d-token window — no turn can fit "
+                    "(session=%s)",
+                    overhead, profile, output_headroom_for(ctx_window),
+                    ctx_window, session_id,
                 )
                 return pre_turn_history, {
                     "detail": (

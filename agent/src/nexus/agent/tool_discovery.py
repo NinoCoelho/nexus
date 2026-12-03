@@ -109,6 +109,21 @@ _DEFAULT_CORE = frozenset({
     "agent_delegate", "delegate_status",
 })
 
+# Core set for a short-context model (``overflow.PROFILE_MINIMAL``). The full
+# core costs ~3.2K tokens of schemas, which on an 8K window is more than the
+# budget left for the conversation. Everything dropped here stays registered
+# and reachable through ``tool_search`` — this changes what is *advertised*,
+# not what is callable. Kept: the vault I/O primitives, skills, the recall tool
+# that makes compaction safe, the two HITL channels, terminal, and the
+# subagent escape hatch for offloading bulk work out of a small window.
+_MINIMAL_CORE = frozenset({
+    "ask_user", "notify_user", "terminal",
+    "vault_read", "vault_write", "vault_list", "vault_search",
+    "skills_list", "skill_view",
+    "spawn_subagents",
+    "history_recall", "tool_search",
+})
+
 _INSTALLED_REGISTRY: Any = None
 _MODE: str = "sticky"
 _CORE: frozenset[str] = _DEFAULT_CORE
@@ -127,9 +142,29 @@ def _current_session_id() -> str:
         return ""
 
 
+def _core_for_turn() -> frozenset[str]:
+    """Core set for this turn, narrowed when the model's window is small.
+
+    Intersected rather than substituted so a user-configured
+    ``[agent].core_tools`` still wins: narrowing can only ever remove a name
+    the install already advertised, never add one back.
+    """
+    from .context import CURRENT_CONTEXT_WINDOW, DEGRADED_CONTEXT
+    from .loop.overflow import PROFILE_MINIMAL, profile_for_window
+
+    if not DEGRADED_CONTEXT.get(False) and (
+        profile_for_window(CURRENT_CONTEXT_WINDOW.get(0)) != PROFILE_MINIMAL
+    ):
+        return _CORE
+    narrowed = _CORE & _MINIMAL_CORE
+    # Never advertise nothing: a registry whose core shares no name with the
+    # minimal set (an exotic ``core_tools``) keeps its own set.
+    return narrowed or _CORE
+
+
 def _advertised_names() -> set[str]:
     """Names the LLM sees in the tool block for the current call."""
-    allowed = set(_CORE)
+    allowed = set(_core_for_turn())
     if _MODE != "sticky":
         return allowed
     disc = _STICKY.get(_current_session_id())

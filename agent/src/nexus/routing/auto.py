@@ -24,7 +24,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
-from ..agent.loop.overflow import OUTPUT_HEADROOM_TOKENS
+from ..agent.loop.overflow import usable_tokens
 from ..providers.catalog import capabilities_for_model_name
 from ..usage_pricing import estimate_cost
 
@@ -206,22 +206,32 @@ def _select(
             return default_model, "no vision-capable model available — using default model"
         pool = capable
 
-    # Context-window gate: the estimated input plus reply headroom must fit.
+    # Context-window gate: the estimated input must fit the room the engine
+    # actually budgets against — reply reservation *and* the per-call prompt +
+    # tool-schema overhead, both of which scale with the candidate's own
+    # window. Comparing against the bare window plus a flat headroom both
+    # over-rated small models (ignoring ~13K of fixed cost) and under-rated
+    # them (reserving 8,192 for a reply on a 16K window).
     # Unknown windows (0) pass — an unknown window must not disqualify.
-    needed = estimated_input_tokens + OUTPUT_HEADROOM_TOKENS
-    fitting = [c for c in pool if c.context_window == 0 or c.context_window >= needed]
+    fitting = [
+        c
+        for c in pool
+        if c.context_window == 0
+        or usable_tokens(c.context_window) >= estimated_input_tokens
+    ]
     if fitting:
         pool = fitting
     else:
         widest = max(pool, key=lambda c: c.context_window)
         log.debug(
-            "auto routing: no candidate window fits %d tokens; using widest (%s)",
-            needed,
+            "auto routing: no candidate has room for %d input tokens; using widest (%s)",
+            estimated_input_tokens,
             widest.model_id,
         )
         return (
             widest.model_id,
-            f"no candidate window fits ~{needed} tokens — using widest ({widest.model_id})",
+            f"no candidate has room for ~{estimated_input_tokens} input tokens "
+            f"— using widest ({widest.model_id})",
         )
 
     # Budget guard: at/over the daily budget, demote to the cheapest capable

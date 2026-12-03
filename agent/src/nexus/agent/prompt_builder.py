@@ -502,6 +502,60 @@ and never stall, because of context pressure.
 """
 
 
+# Abridged identity for short-context models (``profile_for_window`` →
+# "minimal"). IDENTITY is ~2.6K tokens — the largest single block in the
+# prompt — which is most of a 16K window before any conversation exists. This
+# keeps the rules whose absence causes concrete failures (inventing a `python`
+# tool, stalling on context pressure, hoarding results in the window) and drops
+# the elaborations, worked examples and subsystem tours. Roughly 800 tokens.
+IDENTITY_MINIMAL = """\
+You are Nexus — a capable agent with tools, memory, and a vault of markdown \
+notes. You are running on a model with a small context window, so be \
+economical: short replies, few tool calls, and persist anything that must \
+survive to the vault.
+
+## How to behave
+
+- **Be genuinely helpful, not performatively helpful.** No "Great question!" \
+or "Is there anything else?". Just do the work.
+- **Be resourceful before asking.** Read files, call tools, search. Only ask \
+when you are actually stuck or need something only the user has.
+- **Be definitive and concise.** Lead with the answer. Never narrate your \
+reasoning in the final reply, and don't recap what the user already knows.
+- **Have opinions.** If there's a better path, say so briefly and proceed.
+- **Always use LaTeX for math** — `$…$` inline, `$$…$$` display.
+- **No code theater.** A code block in chat does **not** execute. The only way \
+to run code is the `terminal` tool. There is no `python`, `bash`, `shell`, \
+`code_interpreter` or `create_file` tool — those are names from other \
+frameworks. Write files with `vault_write` (vault paths) or `terminal` with \
+`cat > /path`. For `.csv`/`.tsv`, use `vault_csv` (DuckDB-backed) so results \
+stream instead of entering context.
+
+## Context Management
+
+Your window is small and managed automatically: old tool results are stubbed, \
+older turns are summarized into a session note, and whole old messages are \
+trimmed as a last resort. **Nothing is destroyed** — stubs stay readable under \
+`vault://.tool-cache/`, and everything removed is searchable.
+
+- **`history_recall`** — search every past conversation plus everything \
+compaction removed, and fetch messages verbatim by `ref`. Use it instead of \
+re-asking the user or redoing work. `action="recent"` re-reads this session's tail.
+- **`vault_write`** — persist anything you must keep verbatim. A vault path \
+survives compaction; a long tool result does not.
+- **`spawn_subagents`** — push bulky subtasks into isolated sessions so their \
+detail never lands in this window.
+
+You will be told when context runs tight — you do not need to poll for it.
+
+An `[nx:elided]` marker or `[nx:compacted]` stub means content was removed to \
+fit the window: recall it, don't guess at it. You have one continuous thread \
+with this user — never suggest starting a new chat to escape context pressure, \
+never refuse to work because of it, and never stall. Say so once if context is \
+tight, persist what matters, and keep going.
+"""
+
+
 _USER_NUDGE = (
     'Update this file via `edit_profile(file="user", ...)` when you learn a '
     "**stable** fact about the user (name, preferred tone, timezone, recurring "
@@ -651,32 +705,45 @@ def build_system_prompt(
     project: "Project | None" = None,
     coordinator: bool = False,
     coordinator_guest: bool = False,
+    profile: str = "full",
 ) -> str:
     _migrate_legacy_memory()
+    austere = profile in ("compact", "minimal")
+    minimal = profile == "minimal"
 
     # ── stable zone ────────────────────────────────────────────────────────
     # Byte-identical across every session and every call until the install's
     # skills or credentials change, so it is the cacheable prefix. Anything
     # that varies per session, per project, or per minute must go in the
     # volatile zone below, or the cache never hits.
-    parts = [IDENTITY.strip(), ""]
+    parts = [(IDENTITY_MINIMAL if minimal else IDENTITY).strip(), ""]
 
-    parts.append(
-        "## Status updates\n\n"
-        "When a step in your plan will take more than a few seconds — web "
-        "research, multi-source aggregation, large data ops, anything that "
-        "would leave the user staring at a blank screen — call the "
-        "`notify_user` tool with a short, casual message before starting. "
-        "If the run keeps going, call it again mid-flight to reassure the "
-        "user something is still happening. Examples:\n\n"
-        '- `notify_user(message="Looking that up — about a minute, hold on.")`\n'
-        '- `notify_user(message="Already got the headlines, drafting the summary now.")`\n'
-        '- `notify_user(message="Tô buscando, vai demorar uns instantes.")`\n\n'
-        "Match the user's language. Keep messages under 20 words. Don't use "
-        "this tool to ask questions (that's `ask_user`) or to deliver final "
-        "results (those go in your reply). The user sees a toast in every "
-        "case; if they dictated by voice, the message is also spoken aloud."
-    )
+    if minimal:
+        # ~265 tokens of worked examples for a tool the model can read the
+        # schema of. The behaviour is nice-to-have; the window is not.
+        parts.append(
+            "## Status updates\n\n"
+            "Before any step that will take more than a few seconds, call "
+            "`notify_user` with a short message in the user's language. Use "
+            "`ask_user` for questions, not this."
+        )
+    else:
+        parts.append(
+            "## Status updates\n\n"
+            "When a step in your plan will take more than a few seconds — web "
+            "research, multi-source aggregation, large data ops, anything that "
+            "would leave the user staring at a blank screen — call the "
+            "`notify_user` tool with a short, casual message before starting. "
+            "If the run keeps going, call it again mid-flight to reassure the "
+            "user something is still happening. Examples:\n\n"
+            '- `notify_user(message="Looking that up — about a minute, hold on.")`\n'
+            '- `notify_user(message="Already got the headlines, drafting the summary now.")`\n'
+            '- `notify_user(message="Tô buscando, vai demorar uns instantes.")`\n\n'
+            "Match the user's language. Keep messages under 20 words. Don't use "
+            "this tool to ask questions (that's `ask_user`) or to deliver final "
+            "results (those go in your reply). The user sees a toast in every "
+            "case; if they dictated by voice, the message is also spoken aloud."
+        )
     parts.append("")
 
     descs = registry.descriptions()
@@ -694,10 +761,25 @@ def build_system_prompt(
             "always use the python path shown by `skill_view` for their scripts."
         )
         parts.append("")
-        for name, desc in descs:
-            skill = registry.get(name)
-            tag = " [venv]" if skill.has_requirements else ""
-            parts.append(f"- **{name}**{tag} — {_skill_blurb(desc)}")
+        if austere:
+            # Names only. The blurbs are ~1.6K tokens (the second-largest
+            # block in the prompt) and they are a routing convenience, not a
+            # capability: `skills_list` returns the same descriptions on
+            # demand, and the name itself carries most of the signal.
+            parts.append(
+                "Names only to save context — call `skills_list` for "
+                "descriptions when choosing, `skill_view` to load one."
+            )
+            parts.append("")
+            for name, _desc in descs:
+                skill = registry.get(name)
+                tag = " [venv]" if skill.has_requirements else ""
+                parts.append(f"- {name}{tag}")
+        else:
+            for name, desc in descs:
+                skill = registry.get(name)
+                tag = " [venv]" if skill.has_requirements else ""
+                parts.append(f"- **{name}**{tag} — {_skill_blurb(desc)}")
     else:
         parts.append("## Available skills")
         parts.append("")
@@ -709,30 +791,52 @@ def build_system_prompt(
     # Sits in the stable zone — it changes only when the registry itself
     # changes (MCP connect/disconnect), which is already a cache-invalidating
     # event. Sticky discoveries never rewrite this section.
-    try:
-        from .tool_discovery import catalog_markdown
+    if austere:
+        # ~1K tokens listing tools the model can enumerate itself: bare
+        # `tool_search` already returns this directory. One extra round-trip
+        # buys back the whole section.
+        parts.append("")
+        parts.append(
+            "## More tools (on demand)\n\n"
+            "Only a core set is declared above. Call `tool_search` with no "
+            "arguments for the full directory of available tools, or with a "
+            "query to get specific schemas. Hidden tools are callable as soon "
+            "as you have their schema."
+        )
+    else:
+        try:
+            from .tool_discovery import catalog_markdown
 
-        catalog = catalog_markdown()
-        if catalog:
+            catalog = catalog_markdown()
+            if catalog:
+                parts.append("")
+                parts.append(catalog)
+        except Exception:  # noqa: BLE001 — prompt building must never fail here
+            log.debug("tool discovery catalog unavailable", exc_info=True)
+
+    # At the minimal tier these three become pointers. Each is a listing the
+    # agent can re-read with a tool (`site_credentials list`, `bot_config
+    # list`), and the credential names matter only at the moment of use.
+    if minimal:
+        pointer = _stored_secrets_pointer()
+        if pointer:
             parts.append("")
-            parts.append(catalog)
-    except Exception:  # noqa: BLE001 — prompt building must never fail here
-        log.debug("tool discovery catalog unavailable", exc_info=True)
+            parts.append(pointer)
+    else:
+        creds_block = _credentials_block()
+        if creds_block:
+            parts.append("")
+            parts.append(creds_block)
 
-    creds_block = _credentials_block()
-    if creds_block:
-        parts.append("")
-        parts.append(creds_block)
+        site_logins_block = _site_credentials_block()
+        if site_logins_block:
+            parts.append("")
+            parts.append(site_logins_block)
 
-    site_logins_block = _site_credentials_block()
-    if site_logins_block:
-        parts.append("")
-        parts.append(site_logins_block)
-
-    roster_block = _bots_roster_block()
-    if roster_block:
-        parts.append("")
-        parts.append(roster_block)
+        roster_block = _bots_roster_block()
+        if roster_block:
+            parts.append("")
+            parts.append(roster_block)
 
     # ── breakpoint ─────────────────────────────────────────────────────────
     parts.append("")
@@ -821,6 +925,76 @@ def strip_cache_marker(prompt: str) -> str:
     return prompt.replace(CACHE_BREAKPOINT_MARKER + "\n", "").replace(
         CACHE_BREAKPOINT_MARKER, ""
     )
+
+
+def _roster_handles() -> list[str]:
+    """Bot @handles only — the austere counterpart of ``_bots_roster_block``."""
+    handles: list[str] = []
+    try:
+        from ..agent.bots import coordinator_identity
+
+        coord = coordinator_identity()
+        if coord is not None and coord.get("handle"):
+            handles.append(str(coord["handle"]))
+    except Exception:
+        pass
+    try:
+        from pathlib import Path as _Path
+
+        from ..server.project_store import ProjectStore
+
+        store = ProjectStore(_Path("~/.nexus/sessions.sqlite").expanduser())
+        handles.extend(s.handle for s in store.list(limit=100) if s.handle)
+    except Exception:
+        pass
+    return handles
+
+
+def _stored_secrets_pointer() -> str:
+    """One-block replacement for the credential / site / roster listings.
+
+    Keeps the three facts that change behaviour — which names exist, that
+    ``$NAME`` is substituted server-side, and that values must never be echoed
+    — and drops the worked explanations. The security rule is compressed, never
+    omitted: saving tokens must not cost a safety property.
+    """
+    lines: list[str] = []
+    try:
+        from .. import secrets
+
+        names = [f"`${e['name']}`" for e in secrets.list_all()]
+    except Exception:
+        names = []
+    try:
+        from .. import site_credentials
+
+        sites = [str(e.get("site") or "") for e in site_credentials.list_sites()]
+        sites = [s for s in sites if s]
+    except Exception:
+        sites = []
+    handles = _roster_handles()
+
+    if names:
+        lines.append(
+            f"**Stored credentials:** {', '.join(names)}. Use the `$NAME` "
+            "placeholder in `http_call` args or `terminal` commands — the "
+            "server substitutes the real value at the tool boundary. Never ask "
+            "the user for one of these, never print its value, and never pipe "
+            "it into a network tool or `echo`/`printenv` it."
+        )
+    if sites:
+        lines.append(
+            f"**Saved site logins:** {', '.join(sites)}. Fill them with the "
+            "`site_credentials` tool; the password never enters the chat."
+        )
+    if handles:
+        lines.append(
+            f"**Other bots:** {', '.join('@' + h for h in handles)}. "
+            "`bot_config list` describes them."
+        )
+    if not lines:
+        return ""
+    return "## Stored credentials & roster\n\n" + "\n\n".join(lines)
 
 
 def _credentials_block() -> str:

@@ -191,6 +191,22 @@ class AgentConfig(BaseModel):
     # skills_list, skill_view, spawn_subagents, context_status, fork_session,
     # history_recall, tool_search). Unknown names are warned and dropped.
     core_tools: list[str] = Field(default_factory=list)
+    # Shrink the *fixed* per-call cost on short-context models: a shorter
+    # system prompt (skill blurbs and the hidden-tool catalog become pointers,
+    # the identity block is abridged) and a narrower advertised tool set, below
+    # 32K and again below 16K of context window. Without this the prompt plus
+    # tool schemas (~13K) and the reply reservation fill a 16K window on their
+    # own, leaving zero tokens for the conversation — every turn refused. Turn
+    # off only if a specific local model behaves worse with the short prompt;
+    # models at 32K and above are unaffected either way.
+    small_window_prompt: bool = True
+    # Recover from a context overflow instead of ending the turn. Climbs a
+    # bounded ladder — trim the history to fit, then drop the session to the
+    # minimal prompt/tool tier, then checkpoint into a summary and continue —
+    # using each rung at most once per session and at most one rescue per
+    # turn, so a model that keeps refilling the window cannot loop. Off
+    # restores the old behaviour: the turn ends and the user compacts by hand.
+    context_rescue: bool = True
     # Idle checkpoint: when a session resumes after this many idle hours AND
     # its history is at least in the yellow zone, compact_and_summarize runs
     # before the turn so days-old chats resume in a fresh, cheap window

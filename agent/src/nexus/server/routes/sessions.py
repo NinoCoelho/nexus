@@ -602,9 +602,10 @@ async def get_context_stats(
     # percentage the user saw in the meter was not the percentage that
     # triggered compaction, and attachments were counted as their vault path.
     from ...agent.loop.overflow import (
-        OUTPUT_HEADROOM_TOKENS,
         effective_context_window,
         estimate_tokens,
+        output_headroom_for,
+        profile_for_window,
         tools_and_system_overhead,
     )
     from ...agent.loop.zones import classify_zone
@@ -665,7 +666,14 @@ async def get_context_stats(
     else:
         compaction_hint = "none_needed"
 
-    tools_overhead = tools_and_system_overhead()
+    # Describe the same window the engine budgets against: the reply
+    # reservation scales with the window and the overhead depends on the
+    # prompt profile that window selects. Reading the flat constant here made
+    # the meter claim less usable room than the model actually had on a
+    # short-context model — the exact disagreement this endpoint exists to
+    # avoid.
+    tools_overhead = tools_and_system_overhead(profile_for_window(effective_window))
+    headroom = output_headroom_for(effective_window)
 
     # Context-optimization telemetry: progressive tool disclosure state and
     # archive-recall readiness, so the UI can explain what is advertising
@@ -695,8 +703,8 @@ async def get_context_stats(
         # What the engine actually budgets against, so the dropdown can
         # explain why compaction fires before the bar looks full. Uses the
         # measured per-call overhead when one exists, not the static floor.
-        "usable_context_tokens": max(0, effective_window - OUTPUT_HEADROOM_TOKENS - tools_overhead),
-        "reserved_tokens": OUTPUT_HEADROOM_TOKENS + tools_overhead,
+        "usable_context_tokens": max(0, effective_window - headroom - tools_overhead),
+        "reserved_tokens": headroom + tools_overhead,
         "tool_discovery": discovery,
         "history_recall": history_recall,
     }

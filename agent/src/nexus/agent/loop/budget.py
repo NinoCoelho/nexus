@@ -18,6 +18,40 @@ DEFAULT_TOOL_BUDGET_TOKENS = 15_000
 DEFAULT_MAX_SCRAPE_CALLS = 3
 DEFAULT_SESSION_TOOL_BUDGET_TOKENS = 50_000
 
+# Share of the usable window a single turn's tool results may claim before the
+# "synthesize now" hint fires, and the share the whole session's tool results
+# may hold before compaction is forced. The configured values are ceilings for
+# a large window; on a short-context model a 15K per-turn budget exceeds the
+# entire budget, so the hint could only ever fire *after* the overflow it
+# exists to prevent.
+_TURN_TOOL_BUDGET_PCT = 40
+_SESSION_TOOL_BUDGET_PCT = 80
+# Never scale below this: a budget of 0 reads as "disabled" to
+# ``check_tool_budget``, which would remove the guard instead of tightening it.
+_MIN_SCALED_TOOL_BUDGET = 1_500
+
+
+def effective_tool_budget(configured: int, usable_tokens: int, pct: int) -> int:
+    """Clamp a configured tool budget to what the model's window can hold.
+
+    Returns ``configured`` untouched when it already fits (every hosted model),
+    and a window-proportional value when it does not. ``configured <= 0`` means
+    the user disabled the check and is passed straight through.
+    """
+    if configured <= 0 or usable_tokens <= 0:
+        return configured
+    return min(configured, max(_MIN_SCALED_TOOL_BUDGET, usable_tokens * pct // 100))
+
+
+def effective_turn_tool_budget(configured: int, usable_tokens: int) -> int:
+    """Per-turn tool-result budget, clamped to the window."""
+    return effective_tool_budget(configured, usable_tokens, _TURN_TOOL_BUDGET_PCT)
+
+
+def effective_session_tool_budget(configured: int, usable_tokens: int) -> int:
+    """Cross-turn tool-result budget, clamped to the window."""
+    return effective_tool_budget(configured, usable_tokens, _SESSION_TOOL_BUDGET_PCT)
+
 
 @dataclass
 class BudgetCheck:
@@ -109,6 +143,33 @@ BUDGET_EXCEEDED_HINT = (
     "scrapes, or API calls.]"
 )
 
+
+def context_pressure_hint(zone: str, remaining_tokens: int) -> str:
+    """One-line directive for the current context zone, or "" when roomy.
+
+    Only orange and red produce a hint: yellow is normal working territory and
+    nagging there would spend tokens to make the model timid. The wording is
+    deliberately an instruction with a number rather than a status report —
+    "you have N tokens" alone tends to produce an apology and another tool
+    call, which is the behaviour this is meant to stop.
+    """
+    if zone == "red":
+        return (
+            f"\n\n[CONTEXT CRITICAL: ~{remaining_tokens:,} tokens left in this "
+            "window. Do NOT call another tool. Write your final answer now from "
+            "what you already have. If the task is genuinely unfinished, save "
+            "progress with `vault_write` and say in one sentence what remains.]"
+        )
+    if zone == "orange":
+        return (
+            f"\n\n[CONTEXT LOW: ~{remaining_tokens:,} tokens left. Stop "
+            "gathering and start concluding. At most one more small tool call; "
+            "prefer answering from what you have. Older detail has been "
+            "compacted — recall it with `history_recall` rather than re-fetching.]"
+        )
+    return ""
+
+
 CALL_LIMIT_EXCEEDED_HINT = (
     "\n\n[CRITICAL: Tool call limit reached — {count} {tool} calls in this turn. "
     "You MUST NOT call any more tools this turn. Synthesize your answer "
@@ -145,9 +206,16 @@ def should_soft_compact(
     the last soft compaction (hysteresis — a history parked near the
     threshold must not re-summarize on every turn). ``threshold_pct <= 0``
     disables.
+
+    ``usable_tokens == 0`` means the fixed per-call cost already fills the
+    window, i.e. maximum pressure — so it falls through to the growth check
+    rather than returning False. It used to disable the trigger outright,
+    which switched off the one proactive protection exactly on the
+    short-context local models that needed it most (same failure shape as
+    ``effective_context_window`` once returning 0 to mean "skip the check").
     """
-    if threshold_pct <= 0 or usable_tokens <= 0:
+    if threshold_pct <= 0:
         return False
-    if est_tokens * 100 < threshold_pct * usable_tokens:
+    if usable_tokens > 0 and est_tokens * 100 < threshold_pct * usable_tokens:
         return False
     return est_tokens > watermark * 115 // 100

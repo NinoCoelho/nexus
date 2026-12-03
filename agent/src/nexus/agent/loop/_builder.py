@@ -17,7 +17,7 @@ from ..prompt_builder import build_system_prompt
 from .compactor import NexusCompactor
 from .helpers import _AFFIRMATIVES, _NEGATIVES, DEFAULT_MAX_TOOL_ITERATIONS
 from .overflow import (
-    OUTPUT_HEADROOM_TOKENS as _OVERFLOW_OUTPUT_HEADROOM,
+    MIN_OUTPUT_HEADROOM_TOKENS,
 )
 from .overflow import (
     TOOLS_AND_SYSTEM_OVERHEAD as _OVERFLOW_TOOLS_OVERHEAD,
@@ -49,12 +49,22 @@ def _measure_call_overhead(tool_reg: Any, skill_registry: Any, home: Any) -> Non
     """
     import json
 
+    from ..context import CURRENT_CONTEXT_WINDOW
     from .overflow import (
+        PROFILE_COMPACT,
+        PROFILE_FULL,
+        PROFILE_MINIMAL,
         TOOLS_AND_SYSTEM_OVERHEAD,
         estimate_tokens,
         set_measured_overhead,
         tools_and_system_overhead,
     )
+
+    # Representative window per tier, used only so the advertised-set read
+    # resolves to that tier's core. Any value inside the tier's band works.
+    _FULL_PROFILE_PROBE_WINDOW = 128_000
+    _COMPACT_PROFILE_PROBE_WINDOW = 16_384
+    _MINIMAL_PROFILE_PROBE_WINDOW = 8_192
 
     # Measure once per process. Every sub-agent and the sweep agent construct
     # their own Agent, and re-walking the prompt files on each one is pure
@@ -74,38 +84,64 @@ def _measure_call_overhead(tool_reg: Any, skill_registry: Any, home: Any) -> Non
     # it). Measuring the full ~52-tool block (~24K) once left 0 usable tokens
     # on a 32K-window model and refused every turn for the whole process:
     # the measure-once guard below makes a bad measurement sticky.
-    try:
-        from ..tool_discovery import advertised_spec_names
+    def _schema_text(window: int) -> str:
+        """Advertised tool schemas as the provider would see them at ``window``.
 
-        advertised = advertised_spec_names()
-        if advertised:
-            specs = [s for s in specs if s.name in advertised]
-    except Exception:
-        log.debug("overhead measurement: advertised-set filter failed", exc_info=True)
-    try:
-        schema_text = json.dumps(
+        The advertised set is window-dependent (the minimal tier narrows the
+        core), and it is read from a ContextVar, so the measurement has to
+        adopt the window it is measuring for. Budget against the advertised
+        set — not the full ~52-tool block, whose ~24K once left 0 usable tokens
+        on a 32K model and refused every turn for the whole process, since the
+        measure-once guard above makes a bad measurement sticky.
+        """
+        shown = specs
+        token = CURRENT_CONTEXT_WINDOW.set(window)
+        try:
+            from ..tool_discovery import advertised_spec_names
+
+            advertised = advertised_spec_names()
+            if advertised:
+                shown = [s for s in specs if s.name in advertised]
+        except Exception:
+            log.debug("overhead measurement: advertised-set filter failed", exc_info=True)
+        finally:
+            CURRENT_CONTEXT_WINDOW.reset(token)
+        return json.dumps(
             [
                 {
                     "name": s.name,
                     "description": getattr(s, "description", "") or "",
                     "parameters": getattr(s, "parameters", {}) or {},
                 }
-                for s in specs
+                for s in shown
             ],
             ensure_ascii=False,
             default=str,
         )
-        prompt = build_system_prompt(skill_registry, home=home)
-        total = estimate_tokens(
-            [
-                _OverheadProbe(schema_text),
-                _OverheadProbe(prompt),
-            ]
-        )
-        set_measured_overhead(total)
+
+    try:
+        # One measurement per austerity tier. A short-context model renders a
+        # much cheaper prompt and advertises fewer tools; budgeting it at the
+        # full tier's price would re-create the zero-usable-tokens failure the
+        # tiers exist to fix.
+        measured: dict[str, int] = {}
+        for profile, probe_window in (
+            (PROFILE_FULL, _FULL_PROFILE_PROBE_WINDOW),
+            (PROFILE_COMPACT, _COMPACT_PROFILE_PROBE_WINDOW),
+            (PROFILE_MINIMAL, _MINIMAL_PROFILE_PROBE_WINDOW),
+        ):
+            prompt = build_system_prompt(skill_registry, home=home, profile=profile)
+            total = estimate_tokens(
+                [
+                    _OverheadProbe(_schema_text(probe_window)),
+                    _OverheadProbe(prompt),
+                ]
+            )
+            set_measured_overhead(total, profile)
+            measured[profile] = total
         log.info(
-            "per-call overhead measured: ~%d tokens (%d tool schemas, prompt %d chars)",
-            total, len(specs), len(prompt),
+            "per-call overhead measured: %s tokens by prompt profile",
+            ", ".join(f"{k}=~{v}" for k, v in measured.items()),
         )
     except Exception:
         log.debug("overhead measurement failed; keeping the default", exc_info=True)
@@ -266,15 +302,30 @@ def build_loom_agent(
         # Publish the resolved project for _choose_model: a bot with its own
         # ``model`` pinned gets that model for every iteration of this turn.
         _current_project[0] = project
+        # Austerity tier for *this* turn's model. Read from the turn-scoped
+        # ContextVar rather than a build-time value: one Agent serves every
+        # session, and concurrent turns can run different models with very
+        # different windows.
+        from ..context import CURRENT_CONTEXT_WINDOW, DEGRADED_CONTEXT
+        from .overflow import PROFILE_MINIMAL, profile_for_window
+
+        _profile = (
+            PROFILE_MINIMAL
+            if DEGRADED_CONTEXT.get(False)
+            else profile_for_window(CURRENT_CONTEXT_WINDOW.get(0))
+        )
         sys_prompt = build_system_prompt(
             registry, home=home, language=language, project=project,
             coordinator=coordinator, coordinator_guest=coordinator_guest,
+            profile=_profile,
         )
-        from ..context import TOOL_BUDGET_EXCEEDED
+        from ..context import CONTEXT_PRESSURE, TOOL_BUDGET_EXCEEDED
         from .budget import BUDGET_EXCEEDED_HINT
 
         if TOOL_BUDGET_EXCEEDED.get(False):
             sys_prompt += BUDGET_EXCEEDED_HINT
+        # Live window pressure, refreshed at every tool-result boundary.
+        sys_prompt += CONTEXT_PRESSURE.get("")
 
         # History SYSTEM messages are dropped so stale prompts from earlier
         # turns don't stack — but compaction stores its session-memory summary
@@ -338,10 +389,18 @@ def build_loom_agent(
         affirmatives=_AFFIRMATIVES,
         negatives=_NEGATIVES,
         context_window=_model_context_window,
-        # Single source of truth — nexus's own soft auto-compact trigger
-        # budgets against the same numbers, so the meter, the soft trigger and
-        # loom's hard limit all describe the same usable window.
-        overflow_output_headroom=_OVERFLOW_OUTPUT_HEADROOM,
+        # These two are plain ints on loom's AgentConfig, read once per process,
+        # while nexus's budget is per-turn: the reply reservation scales with
+        # the turn model's window and the overhead varies by prompt profile.
+        # So loom gets the *floor* of each — the most permissive view — and
+        # nexus's own window-aware gates do the deciding: the pre-turn
+        # ``precheck_context_window``, the per-tool-result pass in
+        # ``_handle_tool_exec_result``, and ``NexusCompactor``.
+        #
+        # The floor must not be raised back to the flat 8,192: loom subtracts
+        # it from the turn's window, which on a 16K model reserved half the
+        # window and made loom refuse turns nexus had already fitted.
+        overflow_output_headroom=MIN_OUTPUT_HEADROOM_TOKENS,
         overflow_tools_overhead=_OVERFLOW_TOOLS_OVERHEAD,
         # Resolve the model at compaction time — the turn's own model (see
         # NexusCompactor.model_resolver). A bare ``model_id`` frozen at build

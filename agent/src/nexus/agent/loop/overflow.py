@@ -40,11 +40,19 @@ from loom.overflow import _chars_per_token
 from loom.overflow import estimate_input_tokens as _loom_estimate_input_tokens
 
 # ── budget constants (single source of truth) ──────────────────────────────
-# Headroom reserved for the model's own reply. Matches the value handed to
-# loom's AgentConfig (``overflow_output_headroom``) so nexus's soft
-# auto-compact trigger and loom's hard overflow detection agree on how much
-# of the window is actually usable.
+# Headroom reserved for the model's own reply, on a window large enough to
+# afford it. Read through ``output_headroom_for`` rather than directly: a flat
+# reservation is half of a 16K window and the whole of an 8K one, which is how
+# small local models ended up with zero usable tokens and refused every turn.
 OUTPUT_HEADROOM_TOKENS = 8192
+# Floor for the scaled reservation. Below ~1K the model cannot finish a
+# sentence, so a window too small to afford this is genuinely unusable rather
+# than merely cramped.
+MIN_OUTPUT_HEADROOM_TOKENS = 1_024
+# Fraction of the window the reply may claim when the full reservation does
+# not fit. Mirrors ``smart_output_cap``'s clamp so the tokens we *reserve* and
+# the ``max_tokens`` we actually *request* describe the same reply.
+_HEADROOM_WINDOW_DIVISOR = 4
 # Conservative window for a model with no configured/known context window.
 # Deliberately low: under-estimating the window makes us compact too eagerly
 # (harmless), over-estimating it loses the user's turn (not harmless).
@@ -52,6 +60,10 @@ DEFAULT_FALLBACK_WINDOW = 32_000
 # Hard cap on message count regardless of the token estimate — a long tail of
 # small messages still costs per-message overhead and degrades recall.
 DEFAULT_MAX_MESSAGES = 240
+# Smallest verbatim working set ``recent_k_for_window`` will ask for, and the
+# budget above which it keeps the comfortable 12-message floor instead.
+_MIN_RECENT_K = 4
+_RECENT_K_COMFORT_TOKENS = 8_000
 # Approximate token cost of system prompt + all tool JSON Schema definitions
 # sent with every request. Floor used only before the first measurement
 # (``_builder._measure_call_overhead`` replaces it once the real prompt and
@@ -66,33 +78,93 @@ _DEFAULT_FALLBACK_WINDOW = DEFAULT_FALLBACK_WINDOW
 _DEFAULT_MAX_MESSAGES = DEFAULT_MAX_MESSAGES
 _TOOLS_AND_SYSTEM_OVERHEAD = TOOLS_AND_SYSTEM_OVERHEAD
 
+# ── prompt austerity profiles ─────────────────────────────────────────────
+# The per-call cost (system prompt + advertised tool schemas) is ~13K on a
+# default install. That is noise on a hosted model and the *entire window* on a
+# 16K local one — and no amount of history compaction can recover a window the
+# fixed cost already filled, which is why the fixed cost itself has to scale.
+# ``prompt_builder.build_system_prompt(profile=...)`` renders each tier;
+# ``full`` is byte-identical to what every model got before, so the cacheable
+# prefix of the hosted models that dominate real use is untouched.
+PROFILE_FULL = "full"
+PROFILE_COMPACT = "compact"
+PROFILE_MINIMAL = "minimal"
+# Richest first — the order ``profile_for_window`` walks.
+_PROFILES_RICHEST_FIRST: tuple[str, ...] = (
+    PROFILE_FULL, PROFILE_COMPACT, PROFILE_MINIMAL,
+)
+# How much room for actual conversation a profile has to leave to be chosen:
+# a quarter of the window, but never less than this, so a tier that technically
+# "fits" while leaving two messages of room is rejected in favour of a cheaper
+# one.
+_MIN_WORKABLE_HISTORY_TOKENS = 4_000
+
+
+def profile_for_window(context_window: int) -> str:
+    """Prompt austerity tier to use for a model with this context window.
+
+    Picks the **richest tier that still leaves a workable slice of the window**
+    for the conversation, rather than keying off fixed window bands. Fixed
+    bands produced an inversion: a 16K model landed on the mid tier and ended
+    up with *less* usable room than a 12K model on the cheap tier. Choosing by
+    what each tier actually leaves behind is monotonic in the thing that
+    matters and self-corrects when a measurement updates.
+
+    Honors ``[agent].small_window_prompt``; an unreadable config keeps the
+    tiers on, since the austere prompt is the safe direction (a smaller prompt
+    never costs a turn, an oversized one does).
+    """
+    try:
+        from ...config_file import load_cached
+
+        agent_cfg = getattr(load_cached(), "agent", None)
+        if agent_cfg is not None and not bool(
+            getattr(agent_cfg, "small_window_prompt", True)
+        ):
+            return PROFILE_FULL
+    except Exception:  # noqa: BLE001 — budget math must never fail on config
+        pass
+    window = context_window if context_window > 0 else DEFAULT_FALLBACK_WINDOW
+    headroom = output_headroom_for(window)
+    target = max(_MIN_WORKABLE_HISTORY_TOKENS, window // 4)
+    for profile in _PROFILES_RICHEST_FIRST:
+        # Computed inline rather than via ``usable_tokens``, which resolves the
+        # profile through this function.
+        if window - headroom - tools_and_system_overhead(profile) >= target:
+            return profile
+    return PROFILE_MINIMAL
+
+
 # Measured replacement for the constant above, set once the tool registry and
 # system prompt exist (see ``_builder.build_loom_agent``). The constant is a
 # guess that under-counted reality by ~10K on a default install; budgeting
 # against a guess means the remaining window is wrong in whichever direction
-# the guess errs.
-_measured_overhead: int | None = None
+# the guess errs. Keyed by profile, because the austere tiers really do cost
+# less and budgeting them at the full tier's price would re-create the very
+# zero-usable-tokens failure the tiers exist to fix.
+_measured_overhead: dict[str, int] = {}
 
 
-def set_measured_overhead(tokens: int) -> None:
+def set_measured_overhead(tokens: int, profile: str = PROFILE_FULL) -> None:
     """Record the real system-prompt + tool-schema cost, in tokens."""
-    global _measured_overhead
     if tokens and tokens > 0:
-        _measured_overhead = int(tokens)
+        _measured_overhead[profile] = int(tokens)
 
 
 def invalidate_measured_overhead() -> None:
-    """Forget the measurement — call when the tool set or skills change."""
-    global _measured_overhead
-    _measured_overhead = None
+    """Forget the measurements — call when the tool set or skills change."""
+    _measured_overhead.clear()
 
 
-def tools_and_system_overhead() -> int:
+def tools_and_system_overhead(profile: str = PROFILE_FULL) -> int:
     """Per-call overhead to budget against: measured if known, else the floor.
 
-    Prefer this over reading ``TOOLS_AND_SYSTEM_OVERHEAD`` directly.
+    Prefer this over reading ``TOOLS_AND_SYSTEM_OVERHEAD`` directly. Falls back
+    to the full-profile measurement (never *under*-reporting an austere tier's
+    cost) and finally to the floor constant.
     """
-    return _measured_overhead if _measured_overhead else TOOLS_AND_SYSTEM_OVERHEAD
+    measured = _measured_overhead.get(profile) or _measured_overhead.get(PROFILE_FULL)
+    return measured if measured else TOOLS_AND_SYSTEM_OVERHEAD
 
 
 # ── attachment accounting ──────────────────────────────────────────────────
@@ -300,6 +372,23 @@ def effective_context_window(model: str, configured: int = 0) -> int:
     return known if known > 0 else DEFAULT_FALLBACK_WINDOW
 
 
+def output_headroom_for(context_window: int) -> int:
+    """Reply reservation for ``context_window``, scaled when it must be.
+
+    ``OUTPUT_HEADROOM_TOKENS`` on a window that can afford it (≥32K, i.e. every
+    hosted model), a quarter of the window below that, never under
+    ``MIN_OUTPUT_HEADROOM_TOKENS``. The flat 8,192 was the dominant term in the
+    small-window failure: on a 16K model it claimed half the window for a reply
+    that a chat turn never uses, and combined with the per-call overhead it
+    drove ``usable_tokens`` to 0 for every window ≤ ~21K — which the pre-turn
+    gate then reported as "this model can't host this conversation" on turn one,
+    before any history existed.
+    """
+    window = context_window if context_window > 0 else DEFAULT_FALLBACK_WINDOW
+    scaled = window // _HEADROOM_WINDOW_DIVISOR
+    return max(MIN_OUTPUT_HEADROOM_TOKENS, min(OUTPUT_HEADROOM_TOKENS, scaled))
+
+
 # ── output-cap registry (output-side twin of the window registry) ──────────
 # When nothing is configured, the request previously carried no ``max_tokens``
 # at all and the *server* picked the cap — 4096 hardcoded in the MLX/Anthropic
@@ -422,17 +511,17 @@ def smart_output_cap(model: str, configured_window: int = 0) -> int:
     """
     family = known_max_output(model)
     cap = family if family > 0 else DEFAULT_MAX_OUTPUT_TOKENS
-    # The bound is the room the overflow budget already reserves for a reply
+    # The bound is the room the overflow budget actually reserves for a reply
     # (headroom + tool overhead): compaction and ``hard_trim`` guarantee
-    # input ≤ window − bound for normal windows, so the strict server-side
-    # check (``max_tokens + prompt ≤ context``) can never fire. Tiny
-    # configured windows (small local GGUFs) additionally clamp to half the
-    # window — generous enough to write, small enough not to swallow the
-    # prompt. Local servers tolerate over-asks either way; strict APIs are
-    # protected by the family caps and the learned ceilings.
-    bound = OUTPUT_HEADROOM_TOKENS + tools_and_system_overhead()
+    # input ≤ window − bound, so the strict server-side check
+    # (``max_tokens + prompt ≤ context``) can never fire. The headroom term is
+    # window-scaled, which is what keeps the reservation and this cap
+    # describing the same reply — they disagreed while the reservation was
+    # flat (8,192 reserved, 4,096 requested, on an 8K model).
     window = effective_context_window(model, configured_window)
-    return max(1_024, min(cap, bound, max(window // 2, 1_024)))
+    bound = output_headroom_for(window) + tools_and_system_overhead()
+    half_window = max(window // 2, MIN_OUTPUT_HEADROOM_TOKENS)
+    return max(MIN_OUTPUT_HEADROOM_TOKENS, min(cap, bound, half_window))
 
 
 def resolved_output_cap(cfg: Any | None, model_id: str | None) -> int:
@@ -461,19 +550,24 @@ def resolved_output_cap(cfg: Any | None, model_id: str | None) -> int:
 def usable_tokens(
     context_window: int,
     *,
-    output_headroom: int = OUTPUT_HEADROOM_TOKENS,
+    output_headroom: int | None = None,
     tools_overhead: int | None = None,
 ) -> int:
     """Tokens available for conversation history, after reply + tool overhead.
 
-    ``tools_overhead`` defaults to the measured value when one is available
-    (see :func:`tools_and_system_overhead`).
+    ``output_headroom`` defaults to :func:`output_headroom_for` (window-scaled)
+    and ``tools_overhead`` to the measured value when one is available (see
+    :func:`tools_and_system_overhead`). Pass either explicitly only to describe
+    a budget other than this process's.
     """
     window = context_window if context_window > 0 else DEFAULT_FALLBACK_WINDOW
+    headroom = output_headroom_for(window) if output_headroom is None else output_headroom
     overhead = (
-        tools_and_system_overhead() if tools_overhead is None else tools_overhead
+        tools_and_system_overhead(profile_for_window(window))
+        if tools_overhead is None
+        else tools_overhead
     )
-    return max(0, window - output_headroom - overhead)
+    return max(0, window - headroom - overhead)
 
 
 @dataclass
@@ -489,16 +583,21 @@ def check_overflow(
     messages: Iterable[Any],
     *,
     context_window: int,
-    output_headroom: int = OUTPUT_HEADROOM_TOKENS,
+    output_headroom: int | None = None,
     tools_overhead: int | None = None,
 ) -> OverflowCheck:
     est = estimate_tokens(messages)
     effective_window = context_window if context_window > 0 else DEFAULT_FALLBACK_WINDOW
+    headroom = (
+        output_headroom_for(effective_window)
+        if output_headroom is None
+        else output_headroom
+    )
     budget = usable_tokens(
-        effective_window, output_headroom=output_headroom, tools_overhead=tools_overhead
+        effective_window, output_headroom=headroom, tools_overhead=tools_overhead
     )
     if est <= budget:
-        return OverflowCheck(False, est, context_window, output_headroom)
+        return OverflowCheck(False, est, context_window, headroom)
     pct = est * 100 // max(1, effective_window)
     window_label = (
         f"{context_window:,}" if context_window > 0 else f"{DEFAULT_FALLBACK_WINDOW:,} (fallback)"
@@ -508,7 +607,7 @@ def check_overflow(
         f"vs. {window_label} window ({pct}% of capacity, no room for a "
         f"reply). Compact the history or start a new session."
     )
-    return OverflowCheck(True, est, context_window, output_headroom, detail)
+    return OverflowCheck(True, est, context_window, headroom, detail)
 
 
 def check_message_count(
@@ -537,6 +636,16 @@ def recent_k_for_window(context_window: int) -> int:
     A fixed 20 messages is simultaneously too many for a 32K model and
     needlessly few for a 1M one. Roughly one message per 4K of usable window,
     clamped to a sane band.
+
+    The 12-message floor holds for any budget that can afford it, so nothing
+    changes for the windows that already worked. Below that the floor itself is
+    the problem: on a short-context local model 12 messages can exceed the whole
+    budget, and a floor that cannot be honored only moves the failure into
+    ``hard_trim``'s last-guard truncation. There it degrades on a finer scale —
+    roughly one message per 500 tokens — down to a working set that still
+    carries a question, its answer, and the exchange in progress.
     """
     usable = usable_tokens(context_window)
-    return max(12, min(60, usable // 4_000))
+    if usable >= _RECENT_K_COMFORT_TOKENS:
+        return max(12, min(60, usable // 4_000))
+    return max(_MIN_RECENT_K, min(12, usable // 500))

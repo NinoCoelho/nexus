@@ -36,6 +36,7 @@ from .overflow import (
     known_context_window,
     resolved_output_cap,
 )
+from .overflow_rescue import RescueLadder
 from .reasoning import ReasoningTracker
 from .retry import RetryManager
 from .stream_translator import StreamTranslator
@@ -347,6 +348,10 @@ class Agent:
         # Per-session estimator correction factor, learned from the provider's
         # reported input_tokens. See ``_record_token_calibration``.
         self._token_calibration: dict[str, float] = {}
+        # Which context-overflow rescue rungs each session has already spent.
+        # Bounded and evicted like the two maps above. This is what keeps the
+        # rescue ladder from being re-climbed from the bottom every turn.
+        self._rescue_ladder = RescueLadder()
 
         self._loom = build_loom_agent(
             nexus_provider=self._nexus_provider,
@@ -699,6 +704,12 @@ class Agent:
                 elif etype == "context_overflow":
                     async for sse_ev in self._handle_context_overflow(st, ev):
                         yield sse_ev
+                    # A rescued overflow restarts the loom stream on the
+                    # rebuilt history; without this the turn would fall
+                    # through and end despite the rescue having succeeded.
+                    if st.restart:
+                        st.restart = False
+                        continue
 
                 elif etype == "error":
                     async for sse_ev in self._handle_error_event(st, ev):
@@ -872,18 +883,47 @@ class Agent:
             if nm.role == Role.ASSISTANT and nm.reasoning_content:
                 lm._reasoning_content = nm.reasoning_content  # type: ignore[attr-defined]
 
-        from ..context import CURRENT_CONTEXT_WINDOW, CURRENT_HISTORY, TOOL_BUDGET_EXCEEDED
+        from ..context import (
+            CONTEXT_PRESSURE,
+            CURRENT_CONTEXT_WINDOW,
+            CURRENT_HISTORY,
+            DEGRADED_CONTEXT,
+            TOOL_BUDGET_EXCEEDED,
+            reset_turn_overflow_rescues,
+        )
         CURRENT_HISTORY.set(stripped_history)
         CURRENT_CONTEXT_WINDOW.set(effective_window)
         TOOL_BUDGET_EXCEEDED.set(False)
+        CONTEXT_PRESSURE.set("")
+        # A session the rescue ladder has already degraded stays degraded:
+        # re-advertising the full prompt and tool set would walk straight back
+        # into the overflow that triggered it.
+        DEGRADED_CONTEXT.set(self._rescue_ladder.is_degraded(session_id or ""))
+        reset_turn_overflow_rescues()
         _tool_budget = 0
         _scrape_call_limit = 0
         _session_tool_budget = 0
         if self._nexus_cfg:
             agent_cfg = getattr(self._nexus_cfg, "agent", None)
             if agent_cfg:
-                _tool_budget = int(getattr(agent_cfg, "tool_budget_tokens", 0) or 0)
-                _session_tool_budget = int(getattr(agent_cfg, "session_tool_budget_tokens", 0) or 0)
+                from .budget import (
+                    effective_session_tool_budget,
+                    effective_turn_tool_budget,
+                )
+                from .overflow import usable_tokens as _usable_tokens
+
+                # The configured values are ceilings for a window that can
+                # afford them. On a short-context model 15K of tool results is
+                # more than the whole budget, so the "synthesize now" hint
+                # would only fire after the overflow it exists to prevent.
+                _budget_room = _usable_tokens(effective_window)
+                _tool_budget = effective_turn_tool_budget(
+                    int(getattr(agent_cfg, "tool_budget_tokens", 0) or 0), _budget_room
+                )
+                _session_tool_budget = effective_session_tool_budget(
+                    int(getattr(agent_cfg, "session_tool_budget_tokens", 0) or 0),
+                    _budget_room,
+                )
             scrape_cfg = getattr(self._nexus_cfg, "scrape", None)
             if scrape_cfg:
                 _scrape_call_limit = int(getattr(scrape_cfg, "max_scrape_calls", 0) or 0)
@@ -1182,8 +1222,19 @@ class Agent:
 
         if st.ctx_window > 0 and len(st.tr.working_messages) > 6:
             from .compact import auto_compact, compact_failed_scrapes
-            from .overflow import _TOOLS_AND_SYSTEM_OVERHEAD, estimate_tokens
+            from .overflow import (
+                estimate_tokens,
+                profile_for_window,
+                tools_and_system_overhead,
+                usable_tokens,
+            )
             from .zones import classify_zone
+
+            # Profile-aware, not the bare floor constant: classifying a 13K
+            # overhead as 7K puts the zone two steps too optimistic, so the
+            # mid-turn rescue fired late (or never) on exactly the windows
+            # that needed it earliest.
+            _overhead = tools_and_system_overhead(profile_for_window(st.ctx_window))
             class _WM:
                 pass
             _wm_compat = []
@@ -1194,7 +1245,21 @@ class Agent:
                 _o.tool_calls = getattr(_wm, "tool_calls", None)
                 _wm_compat.append(_o)
             _est_tok = estimate_tokens(_wm_compat) if _wm_compat else 0
-            _zone = classify_zone(_est_tok, st.ctx_window, tools_overhead=_TOOLS_AND_SYSTEM_OVERHEAD)
+            _zone = classify_zone(_est_tok, st.ctx_window, tools_overhead=_overhead)
+            # Push the pressure at the model instead of waiting for it to ask.
+            # Nothing used to tell it: compaction silently shrank the history
+            # under it, so it kept calling tools and re-reading what had just
+            # been trimmed — the loop the compaction round guard exists to
+            # break. A remaining-token number it can act on turns that into a
+            # decision to wrap up.
+            from ..context import CONTEXT_PRESSURE
+            from .budget import context_pressure_hint
+
+            CONTEXT_PRESSURE.set(
+                context_pressure_hint(
+                    _zone, max(0, usable_tokens(st.ctx_window) - _est_tok)
+                )
+            )
             _need_loom_restart = False
             if _zone in ("yellow", "orange", "red"):
                 from .._loom_bridge.message import _loom_to_nexus_message
@@ -1248,16 +1313,149 @@ class Agent:
             tokens_est=ev.get("estimated_input_tokens", 0),
             ctx_window=ev.get("context_window", 0),
         )
+
+        # Overflow is a condition to recover from, not a verdict. Climb the
+        # rescue ladder (trim → degrade → checkpoint) instead of ending the turn;
+        # both guards live in overflow_rescue, which is also what stops the
+        # ladder from being re-climbed every turn.
+        from .overflow_rescue import (
+            exhausted_detail,
+            record_rescue,
+            rescue_budget_exhausted,
+        )
+
+        rescue_enabled = bool(
+            getattr(
+                getattr(self._nexus_cfg, "agent", None), "context_rescue", True
+            )
+        )
+        rung = (
+            None
+            if (not rescue_enabled or rescue_budget_exhausted())
+            else self._rescue_ladder.next_rung(st.session_id)
+        )
+        if rung is not None:
+            record_rescue()
+            self._rescue_ladder.mark_used(st.session_id, rung)
+            async for sse_ev in self._rescue_context_overflow(st, ev, rung):
+                yield sse_ev
+            if st.restart:
+                return
+
+        est = int(ev.get("estimated_input_tokens", 0) or 0)
+        window = int(ev.get("context_window", 0) or 0) or st.ctx_window
+        tried = self._rescue_ladder.rungs_used(st.session_id)
         yield {
             "type": "error",
-            "detail": ev.get("message", "context overflow"),
+            "detail": exhausted_detail(est, window, tried) if tried
+            else ev.get("message", "context overflow"),
             "reason": "context_overflow",
             "retryable": False,
             "status_code": None,
-            "estimated_input_tokens": ev.get("estimated_input_tokens", 0),
-            "context_window": ev.get("context_window", 0),
-            "actions": ["compact_history", "new_session"],
+            "estimated_input_tokens": est,
+            "context_window": window,
+            "actions": ["compact_history", "new_session", "switch_model"],
+            "rescues_tried": tried,
         }
+
+    async def _rescue_context_overflow(
+        self, st: _StreamTurnState, ev: dict[str, Any], rung: str,
+    ) -> AsyncIterator[StreamEvent]:
+        """Apply one rescue rung and restart the turn's loom stream.
+
+        Sets ``st.restart`` on success, which tells the caller the turn is
+        continuing. Leaves it unset when the rung could not shrink anything, so
+        the caller falls through to the error — a rung that silently did
+        nothing must not consume the turn.
+        """
+        from ..context import DEGRADED_CONTEXT
+        from .._loom_bridge.message import _loom_to_nexus_message
+        from .compact import compact_and_summarize, hard_trim
+        from .overflow import usable_tokens
+        from .overflow_rescue import RUNG_DEGRADE, RUNG_CHECKPOINT
+
+        est = int(ev.get("estimated_input_tokens", 0) or 0)
+        window = int(ev.get("context_window", 0) or 0) or st.ctx_window
+
+        if rung == RUNG_DEGRADE:
+            # Shrink the *fixed* per-call cost for the rest of the session:
+            # minimal prompt tier + narrowed core tool set. This is the rung
+            # that matters when the window is small enough that no amount of
+            # history trimming leaves usable room, because the prompt and tool
+            # schemas were the thing filling it.
+            DEGRADED_CONTEXT.set(True)
+            log.warning(
+                "Context rescue [degrade]: session %s dropped to the minimal "
+                "prompt and tool tier for the rest of the session",
+                st.session_id,
+            )
+
+        nexus_wm = [_loom_to_nexus_message(m) for m in st.tr.working_messages]
+        if rung == RUNG_CHECKPOINT:
+            # Checkpoint into a summary and carry on from it — the window
+            # starts over without losing the thread.
+            try:
+                nexus_wm, report = await compact_and_summarize(
+                    nexus_wm,
+                    context_window=window,
+                    provider=self._nexus_provider,
+                    session_id=st.session_id,
+                    model_id=st.model_id,
+                    strategy="aggressive",
+                )
+                log.warning(
+                    "Context rescue [checkpoint]: summarized %d→%d tokens (session %s)",
+                    report.tokens_before, report.tokens_after, st.session_id,
+                )
+            except Exception:
+                log.warning("Context rescue [checkpoint]: summarization failed", exc_info=True)
+
+        # Every rung ends with a guaranteed fit. The budget is recomputed here
+        # because ``degrade`` has just changed what the fixed cost will be.
+        target = max(0, usable_tokens(window))
+        trimmed, elided = (nexus_wm, 0)
+        if target > 0:
+            trimmed, elided = hard_trim(
+                list(nexus_wm), target_tokens=target, session_id=st.session_id
+            )
+
+        before = len(st.tr.working_messages)
+        if rung != RUNG_DEGRADE and len(trimmed) >= before and not elided:
+            # Nothing to give: let the caller report exhaustion rather than
+            # restarting into the identical overflow.
+            log.warning(
+                "Context rescue [%s]: nothing left to shrink (%d messages, "
+                "~%d tokens vs %d usable)",
+                rung, before, est, target,
+            )
+            return
+
+        try:
+            await st.loom_task
+        except StopAsyncIteration:
+            pass
+        except Exception:  # noqa: BLE001
+            pass
+
+        log.warning(
+            "Context rescue [%s]: %d→%d messages (%d elided), restarting turn "
+            "(session %s, ~%d tokens vs %d usable)",
+            rung, before, len(trimmed), elided, st.session_id, est, target,
+        )
+        yield {
+            "type": "reconnecting",
+            "attempt": 1,
+            "max_attempts": 1,
+            "delay_seconds": 0.0,
+            "reason": f"context_rescue_{rung}",
+        }
+        st.tr.working_messages = self._rebuild_loom_messages(
+            trimmed, st.tr.working_messages
+        )
+        st.retry_mgr.delta_emitted = False
+        st.retry_mgr.reset_all()
+        self._restart_loom_stream(st)
+        st.restart = True
 
     async def _handle_error_event(
         self, st: _StreamTurnState, ev: dict[str, Any],

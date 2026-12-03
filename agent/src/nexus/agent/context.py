@@ -87,6 +87,30 @@ def reset_turn_compaction_rounds() -> None:
     """Start a fresh compaction-round budget (call at every turn entry)."""
     _COMPACTION_ROUNDS.set([0])
 
+
+# Per-turn context-overflow rescue counter. Same list-in-a-ContextVar shape as
+# the compaction rounds above, and for the same reason: the rescue is driven
+# from the shared Agent, so the budget has to be task-local. Deliberately NOT
+# built on RetryManager — that counter is zeroed by ``reset_all()`` on every
+# forward step, so a turn making progress could rescue without limit.
+_OVERFLOW_RESCUES: ContextVar[object] = ContextVar(
+    "nexus_overflow_rescues", default=None,
+)
+
+
+def turn_overflow_rescues() -> list[int]:
+    """The calling task's overflow-rescue counter (``[count]``, mutable)."""
+    value = _OVERFLOW_RESCUES.get()
+    if not isinstance(value, list):
+        value = [0]
+        _OVERFLOW_RESCUES.set(value)
+    return value
+
+
+def reset_turn_overflow_rescues() -> None:
+    """Start a fresh overflow-rescue budget (call at every turn entry)."""
+    _OVERFLOW_RESCUES.set([0])
+
 # Tracks the chain of card_ids whose lane-prompts have been auto-dispatched
 # *into* the current execution context. Used by the lane-change hook to
 # detect cycles (A→B→A) and cap cascade depth so a misconfigured set of
@@ -117,6 +141,21 @@ CURRENT_CONTEXT_WINDOW: ContextVar[int] = ContextVar(
 TOOL_BUDGET_EXCEEDED: ContextVar[bool] = ContextVar(
     "TOOL_BUDGET_EXCEEDED", default=False
 )
+
+# Rendered one-line context-pressure directive for the current turn, or "" when
+# there is room to spare. Set at each tool-result boundary from the live zone
+# and read by the before_llm_call hook, which appends it to the system prompt —
+# same delivery path as TOOL_BUDGET_EXCEEDED. Turn-scoped so concurrent turns
+# on the shared Agent never read each other's pressure.
+CONTEXT_PRESSURE: ContextVar[str] = ContextVar("CONTEXT_PRESSURE", default="")
+
+# True when this session has been pushed to the minimal prompt/tool tier by the
+# overflow rescue ladder (see loop/overflow_rescue.py), independently of what
+# the model's window would otherwise choose. Set at turn entry from the
+# per-session ladder so the degradation persists across turns, and read by the
+# prompt builder and the tool-discovery core — the two things that make up the
+# fixed per-call cost.
+DEGRADED_CONTEXT: ContextVar[bool] = ContextVar("DEGRADED_CONTEXT", default=False)
 
 # Role-based tool allowlist for the current turn. None = all tools (admin /
 # single-user). A frozenset of tool names = only these tools. Set by the
