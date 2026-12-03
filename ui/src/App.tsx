@@ -19,6 +19,7 @@ const VaultView = lazy(() => import("./components/VaultView"));
 import {
   cancelGraphragIndexFile,
   cancelHitlRequest,
+  clearContext as clearContextApi,
   getBots,
   getSession,
   getSessions,
@@ -378,6 +379,32 @@ export default function App() {
     }
     openSessionLocation(pid);
   }, [_handleSessionSelect, chatStates, pendingNewSession, openSessionLocation, setChatStates]);
+
+  // "Change the subject": rotate the current conversation into the archive and
+  // continue on the fresh thread the server returns. One main thread per bot is
+  // preserved — the pointer rotates, the old chat stays restorable and
+  // searchable by the agent.
+  const handleClearContext = useCallback(async () => {
+    const sid = activeSession;
+    if (!sid || sid === NEW_KEY) return;
+    try {
+      const result = await clearContextApi(sid);
+      if (!result.rotated) {
+        toast.info("Nothing to clear yet — say something first.");
+        return;
+      }
+      setChatStates((prev) => {
+        const next = new Map(prev);
+        next.set(result.session_id, { ...emptyState(), historyLoaded: true });
+        return next;
+      });
+      handleSessionSelect(result.session_id, activeProjectId ?? null);
+      setSessionsRevision((r) => r + 1);
+      toast.success("Context cleared — the previous conversation is in the archive.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Clear context failed.");
+    }
+  }, [activeSession, activeProjectId, handleSessionSelect, setChatStates, setSessionsRevision, toast]);
 
   // One-shot boot restore of the last active chat. Only fires when the app
   // would otherwise land on the empty new-chat state (default route) —
@@ -919,6 +946,7 @@ export default function App() {
               onRollback={handleRollback}
               onCompact={handleCompact}
               onNewSession={() => handleNewChat(chatInBots && botsSelectedId !== "main" ? botsSelectedId : null)}
+              onClearContext={activeSession && activeSession !== NEW_KEY ? handleClearContext : undefined}
               onRemoveLast={handleRemoveLast}
               onResumePaused={handleResumePaused}
               models={availableModels}

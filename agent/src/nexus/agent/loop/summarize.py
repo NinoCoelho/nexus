@@ -57,6 +57,29 @@ Rules:
 - Keep total output under 800 tokens.
 """
 
+_ARCHIVE_SYSTEM_PROMPT = """\
+You are archiving a finished conversation so the assistant can remember it \
+later. The user is about to change the subject ("let's talk about something \
+else"); this note is the only summary memory of what was discussed — the full \
+transcript stays searchable verbatim, but it will not be re-read turn by turn. \
+Produce a structured memory note following this exact schema:
+
+## Session Memory
+
+- **Topics:** [what was discussed, one line per topic]
+- **Decisions:** [choices made + brief rationale]
+- **Entities:** [files, APIs, tools, URLs referenced — list with current state]
+- **Open TODOs:** [unfinished work that may come up again]
+- **User context:** [preferences, constraints, personal context the user shared]
+
+Rules:
+- Preserve exact file paths, names, and URLs.
+- Preserve outcomes worth remembering (what worked, what failed, error messages).
+- This is long-term memory, not a task hand-off: favor durable facts over \
+transient state.
+- Keep total output under 800 tokens.
+"""
+
 _KEEP_RECENT_N = 20
 
 _SUMMARY_PREFIX = "[Session Memory"
@@ -326,6 +349,34 @@ async def summarize_older_turns(
     return summary, [messages[i] for i in kept_idx]
 
 
+async def summarize_for_archival(
+    messages: list[ChatMessage],
+    provider: LLMProvider,
+    model_id: str | None = None,
+) -> str:
+    """Produce the archival memory note for a whole conversation.
+
+    Used by the clear-context rotation ("let's talk about something else"):
+    unlike ``summarize_older_turns`` this summarizes the *entire* transcript —
+    the conversation is ending as a live context, not shrinking. The full text
+    stays recallable via history_recall; this note is the gist that seeds the
+    successor session.
+
+    Returns "" on failure (no content, summarizer unavailable) so the caller
+    can degrade to a minimal note instead of blocking the rotation.
+    """
+    conversation_text = _format_for_summarization(messages)
+    if not conversation_text.strip():
+        return ""
+    return await _call_summarizer(
+        provider,
+        conversation_text,
+        model_id,
+        system_prompt=_ARCHIVE_SYSTEM_PROMPT,
+        user_content=f"Archive this conversation for long-term memory:\n\n{conversation_text}",
+    )
+
+
 def _format_for_summarization(messages: list[ChatMessage]) -> str:
     parts: list[str] = []
     for m in messages:
@@ -406,11 +457,17 @@ async def _call_summarizer(
     model_id: str | None,
     *,
     existing_summary: str | None = None,
+    system_prompt: str | None = None,
+    user_content: str | None = None,
 ) -> str:
     from ..llm import ChatMessage as Msg
     from ..llm import Role as R
 
-    if existing_summary:
+    # Caller-supplied prompts (the archival summarizer) win outright; the
+    # built-in pair otherwise picks update-vs-fresh from ``existing_summary``.
+    if system_prompt is not None:
+        user_content = user_content or f"Summarize this conversation:\n\n{conversation}"
+    elif existing_summary:
         system_prompt = _UPDATE_SYSTEM_PROMPT
         user_content = (
             f"Here is the previous session summary:\n\n{existing_summary}\n\n"

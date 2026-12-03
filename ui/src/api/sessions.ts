@@ -240,6 +240,29 @@ export async function archiveSession(sessionId: string, archived: boolean): Prom
   if (!res.ok) throw new Error(`Archive error: ${res.status}`);
 }
 
+export interface ClearContextResult {
+  /** The successor session to switch to (same thread when nothing rotated). */
+  session_id: string;
+  /** The archived conversation id, empty when this was a no-op. */
+  archived: string;
+  rotated: boolean;
+  summarized: boolean;
+}
+
+/** Change the subject: archive this conversation, start a fresh thread for
+ * the same bot. The bot keeps a summary memory; the old transcript stays
+ * searchable. Single-thread-per-bot is preserved (the pointer rotates). */
+export async function clearContext(sessionId: string): Promise<ClearContextResult> {
+  const res = await fetch(`${BASE}/sessions/${encodeURIComponent(sessionId)}/clear-context`, {
+    method: "POST",
+  });
+  if (!res.ok) {
+    const detail = await res.json().catch(() => null);
+    throw new Error(detail?.detail || `Clear context error: ${res.status}`);
+  }
+  return res.json();
+}
+
 export interface SessionUsage {
   model: string | null;
   input_tokens: number;

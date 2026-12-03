@@ -193,6 +193,9 @@ interface Props {
   onRollback?: (msgIndex: number) => void;
   onCompact?: () => Promise<unknown>;
   onNewSession?: () => void;
+  /** Change the subject: archive this conversation, start a fresh thread.
+   * The bot keeps a summary memory; the archive stays restorable/searchable. */
+  onClearContext?: () => Promise<unknown>;
   onRemoveLast?: () => void;
   onResumePaused?: () => void;
   models?: string[];
@@ -238,6 +241,7 @@ export default function ChatView({
   onRollback,
   onCompact,
   onNewSession,
+  onClearContext,
   onRemoveLast,
   onResumePaused,
   models,
@@ -257,6 +261,7 @@ export default function ChatView({
   const messageRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const [autoScrollEnabled, setAutoScrollEnabled] = useState(true);
   const [rollbackModal, setRollbackModal] = useState<ModalProps | null>(null);
+  const [clearContextModal, setClearContextModal] = useState<ModalProps | null>(null);
 
   useEffect(() => {
     if (autoScrollEnabled) {
@@ -526,12 +531,30 @@ export default function ChatView({
               models={models}
               selectedModel={selectedModel}
               onModelChange={onModelChange}
+              onClearContext={
+                onClearContext && !readOnly && !thinking
+                  ? () =>
+                      setClearContextModal({
+                        kind: "confirm",
+                        title: "Clear context?",
+                        message:
+                          "This conversation moves to the archive (restorable from the bot's workspace) and a fresh context starts. The assistant keeps a summary memory and can still recall details from the archived chat on demand.",
+                        confirmLabel: "Clear context",
+                        onCancel: () => setClearContextModal(null),
+                        onSubmit: () => {
+                          setClearContextModal(null);
+                          void onClearContext();
+                        },
+                      })
+                  : undefined
+              }
             />
           </div>
         </div>
       </div>
 
       {rollbackModal && <Modal {...rollbackModal} />}
+      {clearContextModal && <Modal {...clearContextModal} />}
     </div>
   );
 }

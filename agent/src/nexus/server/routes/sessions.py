@@ -416,6 +416,142 @@ def _is_coordinator_master(session_id: str) -> bool:
         return False
 
 
+@router.post("/sessions/{session_id}/clear-context")
+async def clear_session_context(
+    session_id: str,
+    request: Request,
+    store: SessionStore = Depends(get_sessions),
+    locale: str = Depends(get_locale),
+) -> dict:
+    """Change the subject: archive this conversation, start a fresh thread.
+
+    The user's "let's talk about another thing". The single-thread-per-bot
+    model is preserved by *rotating* rather than branching: the old transcript
+    is summarized into a session-memory note that seeds the successor session
+    (``persist_session_summary`` → re-injected as ``[Session Memory`` on its
+    first turn), the old session is soft-archived (restorable via
+    ``PATCH /bots/{id}/thread``, still recallable verbatim through
+    history_recall), and ``main_session_id`` — or the coordinator's configured
+    master session — is re-pointed at the new session.
+
+    Degrades gracefully: a summarizer failure rotates anyway with a minimal
+    note; an empty conversation is a polite no-op. A session with a turn in
+    flight cannot rotate.
+    """
+    from ..services.chat_turn_runner import get_running_turn
+
+    if get_running_turn(session_id) is not None:
+        raise HTTPException(
+            status_code=409, detail="a turn is running in this session — stop it first"
+        )
+
+    session = await asyncio.to_thread(store.get, session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail=t("errors.sessions.not_found", locale))
+
+    def _turn_count() -> int:
+        from ...agent.llm import Role
+
+        return sum(
+            1
+            for m in session.history
+            if m.role in (Role.USER, Role.ASSISTANT) and (m.content or "").strip()
+        )
+
+    if await asyncio.to_thread(_turn_count) == 0:
+        return {"session_id": session_id, "archived": "", "rotated": False}
+
+    # ── summarize the outgoing conversation into an archival note ─────────
+    summarized = False
+    summary = ""
+    try:
+        from ...agent.loop.summarize import summarize_for_archival
+
+        agent = get_agent(request)
+        cfg = request.app.state.mutable_state.get("cfg")
+        model_id = (
+            getattr(getattr(cfg, "agent", None), "default_model", None) or None
+        )
+        provider, upstream_model = agent._resolve_provider(model_id)
+        summary = await summarize_for_archival(
+            session.history, provider, upstream_model or model_id
+        )
+    except Exception:
+        log.warning("clear-context summarization failed for %s", session_id, exc_info=True)
+    if summary.strip():
+        summarized = True
+    else:
+        from datetime import datetime, timezone
+
+        summary = (
+            "## Session Memory\n\n"
+            f"- **Previous conversation:** archived on "
+            f"{datetime.now(timezone.utc).date().isoformat()} without a summary "
+            "(summarization unavailable). Its full transcript is still "
+            "searchable — use the history_recall tool to retrieve it verbatim."
+        )
+
+    # ── create the successor BEFORE any pointer moves ─────────────────────
+    # The invariant this ordering preserves: a bot (and the coordinator's
+    # configured master session) always has a live, visible thread.
+    new = await asyncio.to_thread(
+        store.create,
+        context=session.context,
+        project_id=session.project_id,
+        origin={"kind": "context-clear", "from": session_id},
+    )
+    if session.title:
+        await asyncio.to_thread(store.rename, new.id, session.title)
+    from ...agent.loop.summarize import persist_session_summary
+
+    await asyncio.to_thread(persist_session_summary, new.id, summary)
+
+    # ── rotate the owner's pointer, then archive the outgoing session ──────
+    if _is_coordinator_master(session_id):
+        # `PATCH /bots/{id}/thread` refuses the coordinator and the archive
+        # route protects its master chat — both guards exist so the master
+        # never *disappears*. Rotation keeps one alive: re-point the config
+        # exactly the way `CoordinatorService.ensure_session` provisions it,
+        # only after the successor exists.
+        from ...config_file import load_cached
+        from ...config_file import save as save_config
+
+        cfg = load_cached()
+        cfg.coordinator.session_id = new.id
+        try:
+            save_config(cfg)
+        except Exception:
+            log.exception(
+                "clear-context: could not persist coordinator session_id %s", new.id
+            )
+            await asyncio.to_thread(store.delete, new.id)
+            raise HTTPException(
+                status_code=500,
+                detail="could not re-point the coordinator master session",
+            )
+    elif session.project_id:
+        from ...home import sessions_db
+        from ..project_store import ProjectStore
+
+        await asyncio.to_thread(
+            ProjectStore(sessions_db()).set_main_session, session.project_id, new.id
+        )
+    # else: an unprojected chat — nothing to re-point. The sidebar adopts the
+    # most recent visible unprojected chat, which the successor now is.
+    await asyncio.to_thread(store.mark_archived, session_id, True)
+
+    log.info(
+        "clear-context: session %s -> %s (bot=%s summarized=%s)",
+        session_id, new.id, session.project_id or "-", summarized,
+    )
+    return {
+        "session_id": new.id,
+        "archived": session_id,
+        "rotated": True,
+        "summarized": summarized,
+    }
+
+
 @router.patch("/sessions/{session_id}/messages/{seq}/pin", status_code=status.HTTP_204_NO_CONTENT)
 async def set_message_pin(
     session_id: str,
