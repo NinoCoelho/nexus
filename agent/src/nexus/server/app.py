@@ -78,7 +78,6 @@ TUNNEL_PROTECTED_PREFIXES = (
     "/mcp",
     "/jobs",
     "/update",
-    "/workflows",
     "/projects",
     "/credentials",
     "/browser",
@@ -629,7 +628,6 @@ def create_app(
     # ── mount routers ──────────────────────────────────────────────────────────
     from .routes.bootstrap import router as bootstrap_router
     from .routes.bots import router as bots_router
-    from .routes.broker import router as broker_router
     from .routes.browser import router as browser_router
     from .routes.catalog import router as catalog_router
     from .routes.chat import router as chat_router
@@ -673,7 +671,6 @@ def create_app(
     from .routes.vault_import import router as vault_import_router
     from .routes.vault_kanban import router as vault_kanban_router
     from .routes.webhook import router as webhook_router
-    from .routes.workflows import router as workflows_router
 
     app.include_router(chat_router)
     app.include_router(chat_slash_router)
@@ -707,7 +704,6 @@ def create_app(
     app.include_router(tunnel_router)
     app.include_router(tts_router)
     app.include_router(webhook_router)
-    app.include_router(broker_router)
     app.include_router(heartbeat_router)
     app.include_router(cookies_router)
     app.include_router(dream_router)
@@ -717,7 +713,6 @@ def create_app(
     app.include_router(ext_router)
     app.include_router(ext_delegate_router)
     app.include_router(bootstrap_router)
-    app.include_router(workflows_router)
     app.include_router(projects_router)
     app.include_router(bots_router)
     app.include_router(browser_router)

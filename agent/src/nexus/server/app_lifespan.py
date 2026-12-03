@@ -546,94 +546,44 @@ def _startup_heartbeat_calendar(
     return scheduler
 
 
-async def _startup_workflows(app: FastAPI, agent: Any, sessions: Any) -> None:
+def _notice_orphan_workflows() -> None:
+    """Boot notice: list vault files still declaring ``workflow-plugin``.
+
+    The workflow engine was removed; recurring automation now lives in
+    heartbeat schedules (``manage_heartbeat``) and calendar events with
+    ``assignee: agent``. The user's markdown is never deleted — this
+    surfaces the orphans at startup so they can be rebuilt instead of
+    being discovered broken weeks later. Fires only while orphans exist,
+    so it self-silences once they are rebuilt or removed.
+    """
     try:
-        from .. import home as _wf_home
-        from ..workflows.engine import WorkflowEngine
-        from ..workflows.store import WorkflowStore
+        from ..home import vault_dir
 
-        wf_db = str(_wf_home.workflow_runs_db())
-        wf_store = WorkflowStore(wf_db)
-        wf_engine = WorkflowEngine(wf_store)
-        app.state.workflow_store = wf_store
-        app.state.workflow_engine = wf_engine
-
-        # Wire the workflow engine into the agent-facing trigger tools so
-        # bots can run_now triggers from inside a turn.
-        try:
-            from nexus.tools.trigger_tool import set_engine_getter
-
-            set_engine_getter(lambda: wf_engine)
-        except Exception:
-            log.debug("trigger tools: engine getter not wired", exc_info=True)
-
-        reconciled = wf_store.reconcile_stale_runs()
-        if reconciled:
-            log.info("reconciled %d stale workflow runs", reconciled)
-        cleaned = wf_store.cleanup_old_runs(30)
-        if cleaned:
-            log.info("cleaned up %d old workflow runs (>30d)", cleaned)
-
-        if agent is not None:
-            wf_engine._agent = agent
-        if sessions is not None:
-            wf_engine._sessions = sessions
-
-        from .routes.workflows import init as _wf_init
-        _wf_init(wf_store, wf_engine)
-
-        from ..workflows.triggers.event import EventTriggerListener
-        from ..workflows.triggers.event import set_engine_ref as _set_evt_ref
-        from ..workflows.triggers.fs_watch import FsWatchTriggerDriver
-        from ..workflows.triggers.fs_watch import set_engine_ref as _set_fsw_ref
-        from ..workflows.triggers.rss import RssTriggerDriver
-        from ..workflows.triggers.rss import set_engine_ref as _set_rss_ref
-        from ..workflows.triggers.webhook import WebhookTriggerDriver
-
-        webhook_driver = WebhookTriggerDriver(wf_store)
-        event_listener = EventTriggerListener(wf_store)
-        fsw_driver = FsWatchTriggerDriver(wf_store)
-        rss_driver = RssTriggerDriver(wf_store)
-
-        _set_evt_ref(wf_engine)
-        _set_fsw_ref(wf_engine)
-        _set_rss_ref(wf_engine)
-
-        from ..workflows.triggers.event import set_engine_ref as _set_engine_evt
-        _set_engine_evt(wf_engine)
-
-        # Heartbeat-driver refs: schedule triggers dispatch through the
-        # engine and the cleanup driver needs the run store. Without this
-        # wiring both drivers silently no-op (state is JSON-persisted, so
-        # the refs must be injected, not stored in driver state).
-        from ..heartbeat_drivers.workflow_cleanup.driver import set_store_ref as _set_wclean_ref
-        from ..heartbeat_drivers.workflow_schedule.driver import set_engine_ref as _set_wsched_ref
-        _set_wsched_ref(wf_engine)
-        _set_wclean_ref(wf_store)
-
-        app.state.workflow_webhook_driver = webhook_driver
-        app.state.workflow_event_listener = event_listener
-        app.state.workflow_fsw_driver = fsw_driver
-        app.state.workflow_rss_driver = rss_driver
-
-        try:
-            loop = asyncio.get_running_loop()
-            loop.create_task(event_listener.start())
-        except Exception:
-            log.exception("workflow event listener start failed")
-
-        # Re-register fs_watch/event/rss triggers for workflows that
-        # already existed before this restart — otherwise those
-        # stateful drivers stay silent until each workflow is re-saved.
-        try:
-            from .routes.workflows import reregister_workflow_triggers
-            await reregister_workflow_triggers(app)
-        except Exception:
-            log.exception("workflow trigger re-registration failed")
-
-        log.info("workflow engine initialised")
+        root = vault_dir()
+        if not root.exists():
+            return
+        orphans: list[str] = []
+        for p in sorted(root.rglob("*.md")):
+            parts = p.relative_to(root).parts
+            if any(part.startswith(".") or part == "_system" for part in parts):
+                continue
+            try:
+                with open(p, encoding="utf-8") as fh:
+                    head = fh.read(500)
+            except Exception:
+                continue
+            if head.startswith("---") and "workflow-plugin" in head:
+                orphans.append(p.relative_to(root).as_posix())
+        if orphans:
+            shown = ", ".join(orphans[:10]) + (" …" if len(orphans) > 10 else "")
+            log.warning(
+                "workflow engine removed: %d vault file(s) declare "
+                "workflow-plugin and will no longer run — rebuild them as "
+                "heartbeat schedules or calendar events: %s",
+                len(orphans), shown,
+            )
     except Exception:
-        log.exception("workflow engine bootstrap failed")
+        log.debug("workflow orphan notice failed", exc_info=True)
 
 
 async def _startup_mcp_manager(nexus_cfg: Any, agent: Any, app: FastAPI) -> Any:
@@ -674,29 +624,6 @@ def _startup_mcp_server_mode(nexus_cfg: Any, agent: Any, store: Any, job_tracker
             )
     except Exception:
         log.exception("MCP server mode failed")
-
-
-def _startup_broker_poller(app: FastAPI, agent: Any) -> None:
-    try:
-        from ..broker.client import BrokerClient
-        from ..broker.poller import BrokerPoller
-        from ..broker.registry import get_registry
-        broker_client = BrokerClient()
-        if broker_client.available:
-            get_registry()
-            wf_engine = getattr(app.state, "workflow_engine", None)
-            poller = BrokerPoller(
-                broker_client,
-                agent=agent,
-                workflow_engine=wf_engine,
-            )
-            poller.start()
-            app.state.broker_poller = poller
-            log.info("broker poller started")
-        else:
-            log.info("broker poller skipped: no broker_api_key configured")
-    except Exception:
-        log.exception("broker poller start failed")
 
 
 def _discovery_targets(nexus_cfg: Any) -> list[tuple[str, str]]:
@@ -802,33 +729,6 @@ def _shutdown_dream_store() -> None:
         log.exception("dream store close failed")
 
 
-async def _shutdown_workflows(app: FastAPI) -> None:
-    try:
-        wf_store = getattr(app.state, "workflow_store", None)
-        if wf_store is not None:
-            wf_store.close()
-    except Exception:
-        log.exception("workflow store close failed")
-    try:
-        fsw = getattr(app.state, "workflow_fsw_driver", None)
-        if fsw is not None:
-            fsw.stop_all()
-    except Exception:
-        log.exception("workflow fs_watch stop failed")
-    try:
-        evt = getattr(app.state, "workflow_event_listener", None)
-        if evt is not None:
-            await evt.stop()
-    except Exception:
-        log.exception("workflow event listener stop failed")
-    try:
-        rss = getattr(app.state, "workflow_rss_driver", None)
-        if rss is not None:
-            await rss.stop_all()
-    except Exception:
-        log.exception("workflow rss driver stop failed")
-
-
 async def _shutdown_mcp(mcp_manager: Any) -> None:
     if mcp_manager is not None:
         try:
@@ -836,15 +736,6 @@ async def _shutdown_mcp(mcp_manager: Any) -> None:
             await stop_mcp(mcp_manager)
         except Exception:
             log.exception("MCP shutdown failed")
-
-
-async def _shutdown_broker(app: FastAPI) -> None:
-    try:
-        broker_poller = getattr(app.state, "broker_poller", None)
-        if broker_poller is not None:
-            await broker_poller.stop()
-    except Exception:
-        log.exception("broker poller stop failed")
 
 
 async def _shutdown_browser(app: FastAPI) -> None:
@@ -887,13 +778,12 @@ def create_lifespan(state: dict[str, Any]):
         await _startup_ocr()
         _startup_hitl_sweep(sessions)
         await _startup_graphrag(graphrag_cfg, nexus_cfg)
+        _notice_orphan_workflows()
         _startup_heartbeat_calendar(
             app, agent, sessions, job_tracker, publish_job_event,
         )
-        await _startup_workflows(app, agent, sessions)
         mcp_manager = await _startup_mcp_manager(nexus_cfg, agent, app)
         _startup_mcp_server_mode(nexus_cfg, agent, sessions, job_tracker, main_loop)
-        _startup_broker_poller(app, agent)
         _discovery_task = _startup_context_window_discovery(nexus_cfg)
 
         try:
@@ -907,9 +797,7 @@ def create_lifespan(state: dict[str, Any]):
             _shutdown_ocr()
             _shutdown_memory_store()
             _shutdown_dream_store()
-            await _shutdown_workflows(app)
             await _shutdown_mcp(mcp_manager)
-            await _shutdown_broker(app)
             await _shutdown_browser(app)
             await agent.aclose()
 
