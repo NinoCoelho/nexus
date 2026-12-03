@@ -1,13 +1,13 @@
 """team_package agent tool — export/import portable bot teams.
 
-Exports a team (bots + personas + skills + rooms + paused routines) into a
-single vault-native markdown file with ``team-plugin: 2`` frontmatter, and
+Exports a team (bots + personas + skills + rooms) into a single
+vault-native markdown file with ``team-plugin: 2`` frontmatter, and
 imports such a file back into Nexus. Modeled on OpenMausBot's
 BotMRR Markdown v2 template folder, collapsed into one portable .md file.
 
-Never carries credentials, chats, memory, or computer access. Routines
-always arrive paused (``enabledAfterInstall: false``); the person must
-explicitly enable them.
+Never carries credentials, chats, memory, or computer access. Import
+creates everything fresh with new ids/handles; the person reviews
+before confirming.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ import json
 import logging
 import re
 import uuid
-from collections.abc import Callable
 from typing import Any
 
 import yaml
@@ -38,11 +37,10 @@ TEAM_PACKAGE_TOOL = ToolSpec(
         "Export or import a portable bot team as a single vault markdown "
         "file (``team-plugin: 2`` frontmatter). Actions: "
         "'export' (session_id -> a .md file with bots, personas, skills, "
-        "rooms, paused routines), 'import' (path -> create bots, teams, "
-        "workflows; routines always paused). A packaged team never carries "
-        "credentials, chats, memory, or computer access. Import creates "
-        "everything fresh with new ids/handles; the person reviews before "
-        "confirming (needs confirmed=true for create actions)."
+        "rooms), 'import' (path -> create bots, teams). A packaged team "
+        "never carries credentials, chats, memory, or computer access. "
+        "Import creates everything fresh with new ids/handles; the person "
+        "reviews before confirming (needs confirmed=true for create actions)."
     ),
     parameters={
         "type": "object",
@@ -230,7 +228,6 @@ async def _export_team(
                 "mode": mode,
             }
         ],
-        "routines": [],  # routines come from workflow triggers on import
         "skills": [
             {"name": s["name"], "description": s["description"]} for s in skills_out
         ],
@@ -276,7 +273,7 @@ def _serialize_team(
     for k in (
         "id", "name", "tagline", "summary", "category", "author", "license",
         "outcomes", "setupMinutes", "requirements", "team", "rooms",
-        "routines", "skills", "avatars",
+        "skills", "avatars",
     ):
         if k in fm and fm[k] not in (None, [], ""):
             front[k] = fm[k]
@@ -335,7 +332,6 @@ async def _import_team(
     team_name = str(name_override or fm.get("name") or "Untitled Team")
     bots_in = list(fm.get("team") or [])
     rooms_in = list(fm.get("rooms") or [])
-    routines_in = list(fm.get("routines") or [])
     skills_in = list(fm.get("skills") or [])
 
     if not bots_in:
@@ -352,8 +348,6 @@ async def _import_team(
                 "bots": len(bots_in),
                 "skills": len(skills_in),
                 "rooms": len(rooms_in),
-                "routines": len(routines_in),
-                "routines_will_be_paused": True,
             },
             "bots_preview": [
                 {
@@ -463,31 +457,6 @@ async def _import_team(
         except Exception:
             log.exception("team import: failed to create team %s", r_name)
 
-    # Routines: create paused workflows only (never enabled on import).
-    created_routines: list[dict[str, Any]] = []
-    for rt in routines_in:
-        # Routines arrive paused; store as a workflow with enabled=false.
-        rt_name = str(rt.get("name") or "Imported Routine")
-        rt_type = str(rt.get("type") or "schedule")
-        rt_cron = str(rt.get("cron") or "")
-        wf_path = f"workflows/{_slugify(rt_name)}.md"
-        wf_fm = {
-            "workflow-plugin": "basic",
-            "enabled": False,  # always paused on import
-            "title": rt_name,
-            "triggers": [
-                {"id": str(uuid.uuid4().hex[:8]), "type": rt_type, "cron": rt_cron}
-                if rt_type == "schedule" and rt_cron
-                else {"id": str(uuid.uuid4().hex[:8]), "type": rt_type}
-            ],
-        }
-        wf_md = f"---\n{yaml.dump(wf_fm, default_flow_style=False)}---\n# {rt_name}\n\nImported routine — paused until you enable it.\n"
-        try:
-            _vault.write_file(wf_path, wf_md)
-            created_routines.append({"name": rt_name, "path": wf_path, "paused": True})
-        except Exception:
-            log.exception("team import: failed to write workflow %s", wf_path)
-
     return {
         "ok": True,
         "action": "import",
@@ -497,21 +466,15 @@ async def _import_team(
             "bots": len(created_ids),
             "skills": len(created_skills),
             "rooms": len(created_rooms),
-            "routines": len(created_routines),
-            "routines_paused": True,
         },
         "bot_ids": created_ids,
         "room_ids": [r["session_id"] for r in created_rooms],
-        "routines": created_routines,
     }
 
 
 # ── tool handlers ──────────────────────────────────────────────────────
 
-async def handle_team_package(
-    args: dict[str, Any],
-    engine_getter: Callable[[], Any] | None,
-) -> str:
+async def handle_team_package(args: dict[str, Any]) -> str:
     action = args.get("action")
     if action not in ("export", "import"):
         return json.dumps({"ok": False, "error": "invalid action (export|import)"})

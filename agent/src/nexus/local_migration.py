@@ -8,8 +8,7 @@ left behind:
 * hosted ``nexus`` provider entries and their ``nexus`` / ``nexus-vision``
   models (plus dangling model references to the removed provider)
 * ``~/.nexus/account.json``, ``feature_cache.json``, ``.feature_cache_key``
-* ``nexus_api_key`` in secrets.toml (``broker_api_key`` and everything
-  else is kept)
+* ``nexus_api_key`` and ``broker_api_key`` in secrets.toml
 
 Idempotent — a clean install or an already-migrated one is a no-op.
 ``run()`` returns a summary dict; ``config_changed`` tells the caller the
@@ -114,13 +113,21 @@ def _delete_file(path: Path) -> bool:
         return False
 
 
-def _migrate_secrets() -> bool:
+def _migrate_secrets() -> list[str]:
+    """Drop secrets belonging to retired hosted features.
+
+    ``nexus_api_key`` (the hosted account) and ``broker_api_key`` (the
+    retired hosted webhook broker) are inert once their features are gone.
+    """
     from . import secrets as _secrets
 
-    if _secrets.get("nexus_api_key") is None:
-        return False
-    _secrets.delete("nexus_api_key")
-    return True
+    removed: list[str] = []
+    for name in ("nexus_api_key", "broker_api_key"):
+        if _secrets.get(name) is None:
+            continue
+        _secrets.delete(name)
+        removed.append(name)
+    return removed
 
 
 def run() -> dict[str, Any]:
@@ -132,15 +139,15 @@ def run() -> dict[str, Any]:
         if _delete_file(root / name):
             deleted.append(name)
 
-    removed_secret = _migrate_secrets()
+    removed_secrets = _migrate_secrets()
 
     actions: list[str] = []
     if changed_config:
         actions.append("config cleaned")
     if deleted:
         actions.append(f"deleted {', '.join(deleted)}")
-    if removed_secret:
-        actions.append("removed nexus_api_key")
+    if removed_secrets:
+        actions.append(f"removed {', '.join(removed_secrets)}")
     if actions:
         log.info("[local_migration] %s", "; ".join(actions))
     else:
@@ -149,5 +156,5 @@ def run() -> dict[str, Any]:
     return {
         "config_changed": changed_config,
         "deleted_files": deleted,
-        "removed_secret": removed_secret,
+        "removed_secrets": removed_secrets,
     }

@@ -189,7 +189,6 @@ nexus vault tags                     # all tags with counts
 |---|---|---|
 | `kanban-plugin: basic` | Kanban board (lanes + cards) | `nexus kanban …` |
 | `data-table-plugin: basic` | Typed table with DuckDB SQL | `nexus table …` |
-| `workflow-plugin: basic` | Automation workflow (triggers + steps) | `nexus trigger …` (in-chat) |
 
 Don't hand-edit those files' frontmatter via `vault write` — use the
 dedicated CLI so the structure stays valid.

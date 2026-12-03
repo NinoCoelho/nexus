@@ -4,7 +4,6 @@
 
 import { useEffect, useState } from "react";
 import { getRouting, getLaneWebhook, setLaneWebhook, deleteLaneWebhook, type KanbanLane } from "../api";
-import WebhookManager from "./WebhookManager";
 import "./Modal.css";
 
 interface Props {
@@ -23,12 +22,8 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
   const [webhookOpen, setWebhookOpen] = useState(false);
   const [webhookEnabled, setWebhookEnabled] = useState(false);
   const [webhookUrl, setWebhookUrl] = useState<string | null>(null);
-  const [hasBroker, setHasBroker] = useState(false);
-  const [brokerConnected, setBrokerConnected] = useState(false);
-  const [signedIn, setSignedIn] = useState(false);
   const [webhookCopied, setWebhookCopied] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const [webhookManagerOpen, setWebhookManagerOpen] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,9 +43,6 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
         if (!cancelled) {
           setWebhookEnabled(info.enabled);
           setWebhookUrl(info.url);
-          setHasBroker(info.has_broker ?? false);
-          setBrokerConnected(info.broker_connected ?? false);
-          setSignedIn(info.signed_in ?? false);
         }
       })
       .catch(() => {});
@@ -75,7 +67,6 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
       const info = await setLaneWebhook(boardPath, lane.id, { enabled });
       setWebhookEnabled(info.enabled);
       setWebhookUrl(info.url);
-      setHasBroker(info.has_broker ?? false);
     } catch {
       setWebhookEnabled(false);
       setWebhookUrl(null);
@@ -90,7 +81,6 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
       await deleteLaneWebhook(boardPath, lane.id);
       setWebhookEnabled(false);
       setWebhookUrl(null);
-      setHasBroker(false);
       setConfirmRemove(false);
     } catch {
     } finally {
@@ -105,9 +95,6 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
       setTimeout(() => setWebhookCopied(false), 2000);
     }).catch(() => {});
   }
-
-  const brokerUrl = webhookUrl;
-  const isPaused = !webhookEnabled && hasBroker && brokerUrl;
 
   return (
     <>
@@ -207,32 +194,15 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
                   display: "block",
                 }} />
               </button>
-              <span style={{ fontSize: 11, color: isPaused ? "var(--warn)" : "var(--fg-dim)" }}>
-                {webhookEnabled ? "Active" : isPaused ? "Paused" : "Disabled"}
+              <span style={{ fontSize: 11, color: "var(--fg-dim)" }}>
+                {webhookEnabled ? "Active" : "Disabled"}
               </span>
-              <button
-                type="button"
-                onClick={() => setWebhookManagerOpen(true)}
-                title="Manage webhooks"
-                style={{
-                  background: "none",
-                  border: "1px solid var(--border)",
-                  borderRadius: 4,
-                  padding: "2px 6px",
-                  fontSize: 12,
-                  cursor: "pointer",
-                  color: "var(--fg-dim)",
-                  marginLeft: "auto",
-                }}
-              >
-                ...
-              </button>
             </div>
             <p style={{ fontSize: 11, color: "var(--fg-dim)", margin: "0 0 8px" }}>
               External services can POST payloads to create cards in this lane.
               The payload is sanitised before processing to prevent prompt injection.
             </p>
-            {brokerUrl && (
+            {webhookUrl && (
               <div style={{ marginBottom: 8 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <code style={{
@@ -245,9 +215,8 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap",
-                    opacity: isPaused ? 0.6 : 1,
                   }}>
-                    {brokerUrl}
+                    {webhookUrl}
                   </code>
                   <button
                     type="button"
@@ -265,23 +234,9 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
                     {webhookCopied ? "Copied" : "Copy"}
                   </button>
                 </div>
-                {isPaused && (
-                  <div style={{ fontSize: 10, color: "var(--warn)", marginTop: 4 }}>
-                    Messages are still being captured. Re-enable to process them.
-                  </div>
-                )}
               </div>
             )}
-            {webhookEnabled && !brokerUrl && (
-              <div style={{ fontSize: 11, color: "var(--fg-dim)", marginBottom: 8 }}>
-                {!signedIn
-                  ? "Sign in to your Nexus account to activate webhooks."
-                  : !brokerConnected
-                    ? "Webhook relay is being provisioned. The URL will appear here shortly."
-                    : "Connecting to broker..."}
-              </div>
-            )}
-            {(hasBroker || webhookEnabled) && !confirmRemove && (
+            {webhookEnabled && !confirmRemove && (
               <button
                 type="button"
                 onClick={() => setConfirmRemove(true)}
@@ -303,8 +258,8 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
             {confirmRemove && (
               <div style={{ marginTop: 8, padding: "8px 10px", border: "1px solid var(--bad)", borderRadius: 4, background: "color-mix(in srgb, var(--bad) 6%, transparent)" }}>
                 <div style={{ fontSize: 11, color: "var(--bad)", marginBottom: 8 }}>
-                  This webhook relay will be permanently deleted along with all queued
-                  messages. External services using this URL will stop working. This cannot be undone.
+                  The webhook will be disabled and its token cleared. External services
+                  using this URL will stop working. This cannot be undone.
                 </div>
                 <div style={{ display: "flex", gap: 8 }}>
                   <button
@@ -359,19 +314,6 @@ export default function LanePromptDialog({ lane, boardPath, onCancel, onSubmit }
         </div>
       </div>
       </div>
-      {webhookManagerOpen && (
-        <WebhookManager
-          onClose={() => setWebhookManagerOpen(false)}
-          selectMode={webhookEnabled ? undefined : { type: "kanban", path: boardPath, lane_id: lane.id }}
-          onSelect={(result) => {
-            setWebhookEnabled(true);
-            setWebhookUrl(result.url);
-            setHasBroker(true);
-            setBrokerConnected(true);
-            setWebhookManagerOpen(false);
-          }}
-        />
-      )}
     </>
   );
 }

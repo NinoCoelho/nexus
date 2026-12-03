@@ -5,7 +5,7 @@
  * Layout: an always-visible Bots list (coordinator "main" + every bot,
  * each row opening its chat or workspace) above the content nav (Apps,
  * Vault, Workflows). The per-view list panels (vault tree, app databases,
- * boards, calendars, workflow files, pinned chats) render below the nav for
+ * boards, calendars, pinned chats) render below the nav for
  * the active view. Advanced views (knowledge/heartbeat/dream) live behind
  * #/advanced/* routes and the Settings drawer — not here.
  *
@@ -32,12 +32,11 @@ import { listProjects, type ProjectSummary } from "../../api/projects";
 import { useToast } from "../../toast/ToastProvider";
 import { checkUpdate as apiCheckUpdate, type UpdateCheckResult } from "../../api/update";
 import VaultTreePanel from "../VaultTreePanel";
-import WorkflowListPanel from "../WorkflowListPanel";
 import BotsListPanel from "./BotsListPanel";
 import type { BotActivityState } from "../../hooks/useBotActivity";
 import VaultKindPanel from "./VaultKindPanel";
 import AppsListPanel from "./AppsListPanel";
-import { IconCalendar, IconVault, IconKanban, IconWorkflow, IconCollapse, IconDatabase, IconUpdate } from "./icons";
+import { IconCalendar, IconVault, IconKanban, IconCollapse, IconDatabase, IconUpdate } from "./icons";
 import PinnedPanel from "./PinnedPanel";
 import SessionContextMenu from "./SessionContextMenu";
 import ProjectCreateModal from "./ProjectCreateModal";
@@ -128,7 +127,6 @@ function Sidebar({
   const NAV_ITEMS = [
     { id: "apps" as const,      label: t("sidebar:viewNames.apps"),  Icon: IconDatabase },
     { id: "vault" as const,     label: t("sidebar:viewNames.vault"), Icon: IconVault, alsoActiveFor: VAULT_VIEWS },
-    { id: "workflows" as const, label: "Workflows",                  Icon: IconWorkflow },
   ];
   // Chip labels name the *listing*, not the old view: inside Vault, "Files"
   // is the meaningful contrast with Boards and Calendars — "Vault" would be.
@@ -441,16 +439,6 @@ function Sidebar({
             />
           )}
         </>
-      )}
-
-      {/* Workflow list — only in Workflows view */}
-      {view === "workflows" && !collapsed && (
-        <div className="sidebar-section sidebar-vault-section">
-          <WorkflowListPanel
-            selectedPath={vaultSelectedPath}
-            onOpen={(p) => { onVaultSelectPath(p); onViewChange("workflows"); }}
-          />
-        </div>
       )}
 
       </div>

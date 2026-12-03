@@ -196,7 +196,7 @@ Everything under `~/.nexus/` (overridable with `NEXUS_HOME`):
 | `sessions.sqlite` | sessions, messages, FTS, HITL, projects/bots, Telegram bindings |
 | `vault_index.sqlite`, `vault_meta.sqlite` | vault FTS; tags + backlinks |
 | `graphrag/` | knowledge-graph triple store + manifest |
-| `dream_state.sqlite`, `workflow_runs.sqlite`, `heartbeat.db` | background state |
+| `dream_state.sqlite`, `heartbeat.db` | background state |
 | `site_credentials.db` + `keys/` | Fernet-encrypted site logins, 0600 |
 | `skills/` | the agent's skills (bundled ones seeded on first run) |
 | `models/llm/`, `models/mlx/` | local model weights |

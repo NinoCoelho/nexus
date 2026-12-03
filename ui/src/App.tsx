@@ -16,7 +16,6 @@ import AdvancedPane from "./components/views/AdvancedPane";
 
 const CalendarView = lazy(() => import("./components/CalendarView"));
 const VaultView = lazy(() => import("./components/VaultView"));
-const WorkflowView = lazy(() => import("./components/WorkflowView"));
 import {
   cancelGraphragIndexFile,
   cancelHitlRequest,
@@ -643,7 +642,6 @@ export default function App() {
     onViewEntityGraph: (p: string) => handleViewEntityGraph("file", p),
     onOpenCalendar: handleOpenCalendar,
     onOpenInVault: handleOpenInVault,
-    onOpenWorkflow: (p: string) => { setVaultSelectedPath(p); setView("workflows"); },
   }), [handleDispatchToChat, handleOpenInChat, handleNavigateToSession, handleViewEntityGraph, handleOpenCalendar, handleOpenInVault]);
 
   useShortcuts({
@@ -1007,11 +1005,6 @@ export default function App() {
               />
             </div>
           )}
-          <div className="view-pane" style={{ display: view === "workflows" ? "flex" : "none" }}>
-            <Suspense fallback={<ViewFallback />}>
-              {view === "workflows" && <WorkflowView selectedPath={vaultSelectedPath} onOpen={(p) => { setVaultSelectedPath(p); setView("workflows"); }} />}
-            </Suspense>
-          </div>
         </main>
       </div>
 

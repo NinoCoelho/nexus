@@ -15,7 +15,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Message } from "../components/ChatView";
 import { chatStream, truncateSession, compactSession, rollbackLastMessage, resumePausedTurn, HIDDEN_SEED_MARKER, checkTurnActive, resumeTurnStream, cancelChatTurn, deleteQueuedMessage, respondToUserRequestStream, subscribeSessionEvents, continueTeamCascade, type SessionSummary, type StreamEvent, type UserRequestPayload } from "../api";
 import { NEW_KEY, emptyState, type ChatState, type UseChatSessionResult } from "../types/chat";
-import { applyDeltaEvent, applyThinkingEvent, applyToolEvent, applyDoneEvent, applyLimitReachedEvent, applyErrorEvent, applyPausedForCooldownEvent, applyReconnectingEvent, applyQueuedAckEvent, applyUserEnqueuedEvent, applyUserInjectedEvent, applyQueueRemovedEvent, applyTurnBotEvent, applyTurnStartedEvent, applyCascadeCappedEvent } from "./streamEventHandlers";
+import { applyDeltaEvent, applyThinkingEvent, applyToolEvent, applyDoneEvent, applyLimitReachedEvent, applyErrorEvent, applyPausedForCooldownEvent, applyReconnectingEvent, applyQueuedAckEvent, applyUserEnqueuedEvent, applyUserInjectedEvent, applyQueueRemovedEvent, applyTurnBotEvent, applyTurnStartedEvent, applyRoutingEvent, applyCascadeCappedEvent } from "./streamEventHandlers";
 import { loadSessionHistory as loadHistory } from "./loadSessionHistory";
 import { tryRecoverSession, appendConnectionErrorBanner } from "./sendHelpers";
 
@@ -417,6 +417,10 @@ export function useChatSession(
           applyCascadeCappedEvent(setChatStates, streamKey, event.max);
         } else if (event.type === "turn_bot") {
           applyTurnBotEvent(setChatStates, streamKey, event.bot);
+        } else if (event.type === "turn_started") {
+          // Own POST stream: the bubble exists optimistically; only the
+          // routing decision is new information here.
+          if (event.routing) applyRoutingEvent(setChatStates, streamKey, event.routing);
         }
       }, abortController.signal, sendModel, { bypassSecretGuard, attachments: attachmentsForRequest, inputMode, projectId: state.projectId });
 
@@ -467,6 +471,8 @@ export function useChatSession(
                   applyErrorEvent(setChatStates, streamKey, event);
                 } else if (event.type === "turn_bot") {
                   applyTurnBotEvent(setChatStates, streamKey, event.bot);
+                } else if (event.type === "turn_started") {
+                  if (event.routing) applyRoutingEvent(setChatStates, streamKey, event.routing);
                 }
               }, resumeAbort.signal);
               if (!resumeDone && !resumeAbort.signal.aborted) {
@@ -612,7 +618,10 @@ export function useChatSession(
       } else if (event.type === "queue_removed") {
         applyQueueRemovedEvent(setChatStates, key, event.qid);
       } else if (event.type === "turn_started") {
-        applyTurnStartedEvent(setChatStates, key, event.message ?? "", event.origin, event.team_pass);
+        applyTurnStartedEvent(setChatStates, key, event.message ?? "", event.origin, event.team_pass, event.routing);
+        // The optimistic user bubble may already exist (sendToSession) —
+        // in that case applyTurnStartedEvent no-ops without stamping.
+        if (event.routing) applyRoutingEvent(setChatStates, key, event.routing);
       } else if (event.type === "team_cascade_capped") {
         applyCascadeCappedEvent(setChatStates, key, event.max);
       } else if (event.type === "turn_bot") {
@@ -1000,6 +1009,8 @@ export function useChatSession(
               applyQueueRemovedEvent(setChatStates, activeKey, event.qid);
             } else if (event.type === "turn_bot") {
               applyTurnBotEvent(setChatStates, activeKey, event.bot);
+            } else if (event.type === "turn_started") {
+              if (event.routing) applyRoutingEvent(setChatStates, activeKey, event.routing);
             }
           },
           abortController.signal,

@@ -50,7 +50,6 @@ def test_serialize_team_contains_plugin_key():
         "team": [{"name": "Bot A", "handle": "bot-a", "persona": "helper"}],
         "rooms": [{"id": "my-team", "name": "My Team", "members": ["bot-a"], "mode": "lead"}],
         "skills": [],
-        "routines": [],
         "avatars": [],
     }
     md = _serialize_team(fm, ["# My Team", "", "body"], [])
@@ -172,7 +171,6 @@ async def test_import_team_preview(tmp_path: Path, monkeypatch):
     assert result["preview"] is True
     assert result["needs_confirmation"] is True
     assert result["team"]["bots"] == 1
-    assert result["team"]["routines_will_be_paused"] is True
     # No bots created yet (preview only)
     assert ps.get_by_handle("alpha-bot") is None
 
@@ -223,7 +221,6 @@ async def test_import_team_creates_bots(tmp_path: Path, monkeypatch):
     assert result["ok"] is True
     assert result["action"] == "import"
     assert result["team"]["bots"] == 1
-    assert result["team"]["routines_paused"] is True
 
     # Bot was created
     bot = ps.get_by_handle("alpha-bot")

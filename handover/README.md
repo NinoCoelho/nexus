@@ -96,8 +96,8 @@ Things that will be noticed if you break them:
 - **SQLite must never live in a synced folder.** `~/.nexus/.stignore` excludes
   `*.db*` because WAL corruption across two Syncthing machines was the #1
   bootstrap killer. Markdown syncs; databases do not.
-- **The vault is the source of truth.** Kanban boards, calendars, data tables
-  and workflows are markdown files with a `*-plugin:` frontmatter key. Do not
+- **The vault is the source of truth.** Kanban boards, calendars and data
+  tables are markdown files with a `*-plugin:` frontmatter key. Do not
   add a parallel store for any of them.
 - **Secrets never enter transcripts.** Password fields are redacted at three
   choke points before persistence. Site credentials are resolved server-side

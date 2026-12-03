@@ -10,7 +10,7 @@
  */
 
 export interface BubbleLocation {
-  /** Active route view (bots / apps / vault / calendar / kanban / workflows / advanced). */
+  /** Active route view (bots / apps / vault / calendar / kanban / advanced). */
   view: string;
   /** Selected bot id in the Bots view, when any. */
   projectId?: string | null;
@@ -119,16 +119,6 @@ export function describeBubbleLocation(loc: BubbleLocation, projectName?: (id: s
       } else {
         lines.push("view: calendar");
         label = "Calendar";
-      }
-      break;
-    }
-    case "workflows": {
-      if (loc.vaultPath) {
-        lines.push(`view: workflows, open workflow ${loc.vaultPath}`);
-        label = `Workflows · ${(loc.vaultPath.split("/").pop() ?? loc.vaultPath).replace(/\.md$/, "")}`;
-      } else {
-        lines.push("view: workflows");
-        label = "Workflows";
       }
       break;
     }

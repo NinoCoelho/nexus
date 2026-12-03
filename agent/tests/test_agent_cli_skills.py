@@ -114,7 +114,7 @@ def test_all_skills_contains_expected_four():
 
 def test_vault_skill_documents_special_formats():
     vault = _all_skills()["nexus-vault"]
-    for needle in ("kanban-plugin", "data-table-plugin", "workflow-plugin", "nexus table", "nexus kanban"):
+    for needle in ("kanban-plugin", "data-table-plugin", "nexus table", "nexus kanban"):
         assert needle in vault, f"vault skill missing: {needle}"
 
 

@@ -141,7 +141,9 @@ background, and expose a `degraded` status.
 ### 14. Driver state is JSON-persisted
 
 Passing a live object (e.g. a store) through heartbeat state silently no-ops
-the driver — workflow schedule triggers never fired once in production. Inject
+the driver — the workflow schedule trigger driver never fired once in
+production because of it (the workflow engine itself is since removed; the
+lesson generalizes to every driver). Inject
 references via module-level setters at startup instead.
 
 ### 15. SQLite must never live in a synced folder

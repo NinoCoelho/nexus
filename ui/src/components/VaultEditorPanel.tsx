@@ -55,14 +55,7 @@ function isCalendarContent(content: string): boolean {
   return /^\s*calendar-plugin\s*:/m.test(fm);
 }
 
-/** Check if a markdown file declares itself as a workflow via frontmatter. */
-function isWorkflowContent(content: string): boolean {
-  if (!content.startsWith("---")) return false;
-  const end = content.indexOf("\n---", 3);
-  if (end === -1) return false;
-  const fm = content.slice(3, end);
-  return /^\s*workflow-plugin\s*:/m.test(fm);
-}
+/** Check if a markdown file declares itself as a calendar via frontmatter. */
 
 interface VaultEditorPanelProps {
   selectedPath: string | null;
@@ -79,8 +72,6 @@ interface VaultEditorPanelProps {
   onOpenInVault?: (path: string) => void;
   /** Open another data-table (drill-down from related-rows panel). */
   onOpenTable?: (path: string) => void;
-  /** Navigate to the Workflows view with the given vault path selected. */
-  onOpenWorkflow?: (path: string) => void;
   /**
    * Replaces the "pick a file" line when nothing is selected.
    *
@@ -91,7 +82,7 @@ interface VaultEditorPanelProps {
   emptyHint?: string;
 }
 
-export default function VaultEditorPanel({ selectedPath, onOpenInChat, onNavigateToSession, onViewEntityGraph, onOpenCalendar, onOpenInVault, onOpenTable, onOpenWorkflow, emptyHint }: VaultEditorPanelProps) {
+export default function VaultEditorPanel({ selectedPath, onOpenInChat, onNavigateToSession, onViewEntityGraph, onOpenCalendar, onOpenInVault, onOpenTable, emptyHint }: VaultEditorPanelProps) {
   const { t } = useTranslation("vault");
   const [content, setContent] = useState("");
   const [fileSize, setFileSize] = useState<number | undefined>(undefined);
@@ -222,9 +213,8 @@ export default function VaultEditorPanel({ selectedPath, onOpenInChat, onNavigat
   }, [editMode, save]);
 
   const isKanban = !!selectedPath && selectedPath.endsWith(".md") && isKanbanContent(content);
-  const isWorkflow = !!selectedPath && selectedPath.endsWith(".md") && !isKanban && isWorkflowContent(content);
-  const isCalendar = !!selectedPath && selectedPath.endsWith(".md") && !isKanban && !isWorkflow && isCalendarContent(content);
-  const isDataTable = !!selectedPath && selectedPath.endsWith(".md") && !isKanban && !isWorkflow && !isCalendar && isDataTableContent(content);
+  const isCalendar = !!selectedPath && selectedPath.endsWith(".md") && !isKanban && isCalendarContent(content);
+  const isDataTable = !!selectedPath && selectedPath.endsWith(".md") && !isKanban && !isCalendar && isDataTableContent(content);
   const isCsv = fileKind === "csv";
 
   // Calendars are owned by the Calendar view (it has the dropdown of all
@@ -240,20 +230,6 @@ export default function VaultEditorPanel({ selectedPath, onOpenInChat, onNavigat
       setCalendarHandedOff(false);
     }
   }, [isCalendar, selectedPath, onOpenCalendar, calendarHandedOff]);
-
-  // Workflows are owned by the Workflows view. Hand off the path — but only
-  // on the first detection to avoid snapping the user back if they navigate
-  // away from workflows while the vault panel stays mounted (display:none).
-  const [handedOff, setHandedOff] = useState(false);
-  useEffect(() => {
-    if (isWorkflow && selectedPath && onOpenWorkflow && !handedOff) {
-      setHandedOff(true);
-      onOpenWorkflow(selectedPath);
-    }
-    if (!isWorkflow && handedOff) {
-      setHandedOff(false);
-    }
-  }, [isWorkflow, selectedPath, onOpenWorkflow, handedOff]);
 
   const breadcrumb = selectedPath
     ? selectedPath.split("/").map((part, i, arr) => (

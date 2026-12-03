@@ -23,6 +23,7 @@ import VaultFilePreview from "./VaultFilePreview";
 import ActivityTimeline from "./ActivityTimeline";
 import { useTTS } from "../hooks/useTTS";
 import { originLabel } from "../originLabel";
+import type { RoutingInfo } from "../types/chat";
 import { InternalResourceRenderer } from "./StepDetailModal/ResultRenderers";
 import { tryParseJson } from "./StepDetailModal/types";
 import "./AssistantMessage.css";
@@ -58,6 +59,8 @@ interface Props {
   };
   /** Mention-routing attribution — reply authored by another bot. */
   bot?: { id: string; handle: string; name: string } | null;
+  /** Model-routing decision (rule or auto signal) that picked the model. */
+  routing?: RoutingInfo;
   /** Surface the turn originated from — badged when not "web". */
   origin?: string;
   /** @handle tokens in the body that match a known bot render as links —
@@ -101,7 +104,7 @@ function inlineResourcesFromTrace(trace?: TraceEvent[]): { uri: string; toolResu
   return out;
 }
 
-function AssistantMessage({ content, trace, timeline, timestamp, streaming, onOpenInVault, model, sessionId, seq, feedback, onFeedbackChange, pinned, onPinChange, msgIndex, thinking, reconnecting, bot, origin, onMentionBot, onForwardToBot }: Props) {
+function AssistantMessage({ content, trace, timeline, timestamp, streaming, onOpenInVault, model, sessionId, seq, feedback, onFeedbackChange, pinned, onPinChange, msgIndex, thinking, reconnecting, bot, routing, origin, onMentionBot, onForwardToBot }: Props) {
   const { t } = useTranslation("chat");
   const [copied, setCopied] = useState(false);
   const tts = useTTS();
@@ -213,6 +216,15 @@ function AssistantMessage({ content, trace, timeline, timestamp, streaming, onOp
         )}
         {bot && (
           <span className="asst-bot-badge" title={`Reply from ${bot.name}`}>@{bot.handle} · {bot.name}</span>
+        )}
+        {routing && (
+          <span
+            className="asst-routing-badge"
+            title={routing.reason
+              || (routing.rule ? `Picked by routing rule "${routing.rule}"` : `Auto-routed (${routing.signal})`)}
+          >
+            {routing.rule ? `↪ ${routing.rule}` : routing.signal ? `⚡ ${routing.signal}` : "↪ routed"}
+          </span>
         )}
         {origin && origin !== "web" && (
           <span className="asst-origin-badge" title={`Turn started from ${originLabel(origin)}`}>

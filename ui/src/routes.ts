@@ -27,7 +27,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
  * because the vault editor hands calendars off to the Calendar editor by
  * navigating to one.
  */
-export type View = "bots" | "apps" | "vault" | "calendar" | "kanban" | "workflows";
+export type View = "bots" | "apps" | "vault" | "calendar" | "kanban";
 
 /** Advanced area views — reachable via `#/advanced/<area>` and the
  * Settings drawer, not from the main nav. */
@@ -74,7 +74,7 @@ export function botsPath(id: string, tab: BotTab = "thread"): string {
   return tab === "thread" ? id : `${id}/${tab}`;
 }
 
-const MAIN_VIEWS: ReadonlySet<string> = new Set(["bots", "apps", "vault", "calendar", "kanban", "workflows"]);
+const MAIN_VIEWS: ReadonlySet<string> = new Set(["bots", "apps", "vault", "calendar", "kanban"]);
 const ADVANCED_AREAS: ReadonlySet<string> = new Set(["graph", "heartbeat", "dream"]);
 
 /** Old view ids → new routes (kept so shared/bookmarked links survive).
@@ -84,6 +84,7 @@ const LEGACY_MAP: Record<string, { view: AnyView; path?: string | null }> = {
   projects: { view: "bots" },
   database: { view: "apps" },
   data: { view: "apps" },
+  workflows: { view: "vault" },
   graph: { view: "graph" },
   heartbeat: { view: "heartbeat" },
   dream: { view: "dream" },

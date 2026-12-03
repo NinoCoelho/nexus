@@ -100,9 +100,17 @@ def _generate_token() -> str:
     return secrets.token_hex(16)
 
 
-def _broker_connected() -> bool:
-    from ... import secrets as _secrets
-    return bool(_secrets.get("broker_api_key"))
+def _local_webhook_url(request: Request, token: str | None) -> str | None:
+    """Absolute URL of the local receiver for a lane token.
+
+    ``request.base_url`` follows the host the client used, so behind a
+    tunnel it yields the public URL (the stable-public-URL role the
+    retired hosted broker used to play — ``tunnel start --provider
+    tailscale`` gives a stable one).
+    """
+    if not token:
+        return None
+    return f"{str(request.base_url).rstrip('/')}/webhook/{token}"
 
 
 @router.post("/webhook/{token}")
@@ -162,15 +170,8 @@ async def lane_webhook_get(lane_id: str, path: str, request: Request) -> dict:
 
     token = lane.webhook_token
     enabled = lane.webhook_enabled
-    has_broker = bool(lane.broker_slug)
 
-    url = None
-    if lane.broker_slug:
-        from ...config_file import load as load_config
-        broker_base = load_config().broker.url.rstrip("/")
-        url = f"{broker_base}/wh/{lane.broker_slug}"
-
-    return {"enabled": enabled, "url": url, "token": token, "has_broker": has_broker, "broker_connected": _broker_connected()}
+    return {"enabled": enabled, "url": _local_webhook_url(request, token), "token": token}
 
 
 @router.post("/vault/kanban/lanes/{lane_id}/webhook")
@@ -194,49 +195,11 @@ async def lane_webhook_set(lane_id: str, path: str, request: Request) -> dict:
 
     lane = vault_kanban.update_lane(path, lane_id, updates)
 
-    url = None
-    if lane.webhook_token and not lane.broker_id:
-        from ...broker.client import BrokerClient
-        from ...broker.provision import ensure_broker_endpoint
-        from ...broker.registry import get_registry
-        client = BrokerClient()
-        if client.available:
-            try:
-                broker_wh = await ensure_broker_endpoint(
-                    client=client,
-                    endpoint_type="kanban",
-                    endpoint_key=f"{path}:{lane_id}",
-                    name=f"Kanban: {lane.title}",
-                    existing_broker_id=lane.broker_id,
-                    existing_broker_slug=lane.broker_slug,
-                )
-                if broker_wh:
-                    lane_updates: dict = {}
-                    if lane.broker_id != broker_wh.id:
-                        lane_updates["broker_id"] = broker_wh.id
-                    if lane.broker_slug != broker_wh.slug:
-                        lane_updates["broker_slug"] = broker_wh.slug
-                    if lane_updates:
-                        lane = vault_kanban.update_lane(path, lane_id, lane_updates)
-                    url = broker_wh.url
-                    get_registry().register(
-                        broker_id=broker_wh.id,
-                        broker_slug=broker_wh.slug,
-                        endpoint_type="kanban",
-                        endpoint_key=f"{path}:{lane_id}",
-                        name=f"Kanban: {lane.title}",
-                        local_token=lane.webhook_token,
-                        vault_path=path,
-                    )
-            except Exception:
-                log.exception("broker: failed to provision endpoint for kanban lane %s", lane_id)
-
-    if lane.broker_slug:
-        from ...config_file import load as load_config
-        broker_base = load_config().broker.url.rstrip("/")
-        url = f"{broker_base}/wh/{lane.broker_slug}"
-
-    return {"enabled": enabled, "url": url, "token": lane.webhook_token, "broker_connected": _broker_connected()}
+    return {
+        "enabled": enabled,
+        "url": _local_webhook_url(request, lane.webhook_token),
+        "token": lane.webhook_token,
+    }
 
 
 @router.delete("/vault/kanban/lanes/{lane_id}/webhook")
@@ -251,23 +214,9 @@ async def lane_webhook_delete(lane_id: str, path: str, request: Request) -> dict
     if lane is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="lane not found")
 
-    broker_id = lane.broker_id
-
     vault_kanban.update_lane(path, lane_id, {
         "webhook_token": None,
         "webhook_enabled": False,
-        "broker_id": None,
-        "broker_slug": None,
     })
-
-    if broker_id:
-        from ...broker.client import BrokerClient
-        from ...broker.sync import delete_broker_endpoint
-        client = BrokerClient()
-        if client.available:
-            try:
-                await delete_broker_endpoint(client, broker_id)
-            except Exception:
-                log.exception("broker: failed to delete endpoint %s for lane %s", broker_id, lane_id)
 
     return {"ok": True}

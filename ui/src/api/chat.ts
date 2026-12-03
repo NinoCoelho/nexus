@@ -7,6 +7,9 @@
  * - `respondToUserRequest` / `fetchPendingRequest` — responding to HITL approvals.
  */
 import { BASE, IS_CAPACITOR } from "./base";
+import type { RoutingInfo } from "../types/chat";
+
+export type { RoutingInfo };
 
 export interface TraceEvent {
   iter: number;
@@ -36,7 +39,7 @@ export type StreamEvent =
   | { type: "user_enqueued"; qid: string; text: string; session_id: string; origin?: string }
   | { type: "user_injected"; qid: string; text: string; session_id: string; origin?: string; team_pass?: string }
   | { type: "queue_removed"; qid: string; reason?: string; session_id?: string }
-  | { type: "turn_started"; session_id: string; origin?: string; message?: string; team_pass?: string }
+  | { type: "turn_started"; session_id: string; origin?: string; message?: string; team_pass?: string; routing?: RoutingInfo }
   | { type: "team_cascade_capped"; session_id: string; max: number; pending?: string }
   | { type: "turn_settled"; session_id: string }
   | { type: "turn_bot"; session_id: string; bot: { id: string; handle: string; name: string } | null }
@@ -255,6 +258,7 @@ async function consumeSSEFrames(
             origin: parsed.origin as string | undefined,
             message: (parsed.message as string) ?? "",
             team_pass: parsed.team_pass as string | undefined,
+            routing: parsed.routing as RoutingInfo | undefined,
           });
         } else if (eventName === "turn_settled") {
           onEvent({ type: "turn_settled", session_id: (parsed.session_id as string) ?? "" });
@@ -470,7 +474,7 @@ export type SessionEvent =
   | { kind: "subagent_done"; data: { child_session_id: string; result_preview?: string; error?: string } }
   | { kind: "job_started"; data: { id: string; type: string; label: string; session_id?: string; started_at?: number; extra?: Record<string, unknown> } }
   | { kind: "job_done"; data: { job_id: string; type: string } }
-  | { kind: "turn_started"; data: { session_id?: string; origin?: string; message?: string } }
+  | { kind: "turn_started"; data: { session_id?: string; origin?: string; message?: string; routing?: RoutingInfo } }
   | { kind: "team_cascade_capped"; data: { session_id?: string; max?: number; pending?: string } }
   | { kind: "turn_settled"; data: { session_id?: string } }
   | { kind: "settings_changed"; data: { yolo_mode?: boolean; auto_accept_members?: boolean; ui_mode?: string } }

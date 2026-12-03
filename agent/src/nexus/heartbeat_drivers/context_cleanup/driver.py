@@ -3,8 +3,8 @@
 Runs daily (see HEARTBEAT.md) and bounds the two directories compaction
 writes into: ``vault/.tool-cache/`` and ``vault/.session-memory/.parts/``.
 
-The sweep is pure filesystem work with no store dependency, so unlike
-``workflow_cleanup`` this driver needs nothing injected. It is also fast and
+The sweep is pure filesystem work with no store dependency, so it needs
+nothing injected. It is also fast and
 bounded, so it runs inline — per the scheduling rules, only long-running work
 needs to be detached, and a directory scan of a few thousand files is not
 that.

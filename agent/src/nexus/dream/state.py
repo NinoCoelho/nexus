@@ -155,7 +155,7 @@ class DreamStateStore(SqliteStore):
         A dream interrupted by a server crash / SIGKILL never reaches
         finish_run(), so its dream_runs row stays status='running' forever and
         permanently blocks all future dreams (is_running() short-circuits).
-        Mirrors WorkflowStore.reconcile_stale_runs, but age-gated: a legitimate
+        Age-gated: a legitimate
         in-progress dream never outlives the engine's max_duration timeout, so
         any 'running' row older than stale_after_hours is definitively orphaned.
         """
@@ -236,8 +236,8 @@ class DreamStateStore(SqliteStore):
         """Delete finished dream runs older than ``max_age_days``.
 
         dream_runs accumulates one row per cycle with no retention; over months
-        this bloats dream_state.sqlite and slows the history view. Mirrors
-        WorkflowStore.cleanup_old_runs. Never touches status='running' rows.
+        this bloats dream_state.sqlite and slows the history view. Never
+        touches status='running' rows.
         """
         cutoff = datetime.now(UTC)
         from datetime import timedelta

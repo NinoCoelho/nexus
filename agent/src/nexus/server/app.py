@@ -43,7 +43,6 @@ TUNNEL_PUBLIC_PATHS = frozenset(
         "/tunnel/redeem",
         "/tunnel/auth-status",
         "/webhook",
-        "/workflow/trigger",
     }
 )
 
@@ -107,8 +106,6 @@ def _tunnel_path_requires_auth(path: str) -> bool:
     if path in TUNNEL_PUBLIC_PATHS:
         return False
     if path.startswith("/webhook/"):
-        return False
-    if path.startswith("/workflow/trigger/"):
         return False
     if path.startswith("/tunnel/"):
         # /tunnel/start, /stop, /status, /install — admin. Require a cookie

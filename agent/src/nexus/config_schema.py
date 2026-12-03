@@ -464,11 +464,6 @@ class McpConfig(BaseModel):
     server_auth_token: str = ""
 
 
-class BrokerConfig(BaseModel):
-    url: str = "https://nexus-broker.dev"
-    poll_interval_seconds: int = 30
-
-
 class CoordinatorConfig(BaseModel):
     """The coordinator ("master chat") — one designated session that can
     inspect projects/sessions and dispatch turns into them."""
@@ -657,7 +652,7 @@ class NexusConfig(BaseModel):
     dream: DreamConfig = Field(default_factory=DreamConfig)
     mcp: McpConfig = Field(default_factory=McpConfig)
     delegate: DelegateConfig = Field(default_factory=DelegateConfig)
-    broker: BrokerConfig = Field(default_factory=BrokerConfig)
+
     coordinator: CoordinatorConfig = Field(default_factory=CoordinatorConfig)
     browser: BrowserConfig = Field(default_factory=BrowserConfig)
     server: ServerConfig = Field(default_factory=ServerConfig)

@@ -9,7 +9,7 @@ const API_PREFIXES = [
   "/catalog", "/auth", "/models", "/routing", "/graph", "/graphrag",
   "/share", "/local", "/notifications", "/push", "/transcribe", "/audio",
   "/health", "/heartbeat", "/cookies", "/dream", "/mcp", "/jobs",
-  "/update", "/workflows", "/projects", "/tunnel", "/broker", "/webhook",
+  "/update", "/projects", "/tunnel", "/webhook",
   "/settings", "/credentials",
 ];
 

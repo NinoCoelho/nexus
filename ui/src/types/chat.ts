@@ -20,6 +20,19 @@ export interface QueuedMessage {
 }
 
 /**
+ * Model-routing decision for a turn (from `turn_started`'s `routing`
+ * payload — see nexus/routing/pipeline.py). Present only when routing
+ * actually picked the model: `rule` when a user rule matched, `signal`
+ * when the auto engine did; `reason` is the human-readable why.
+ */
+export interface RoutingInfo {
+  model: string;
+  rule?: string;
+  signal?: string;
+  reason?: string;
+}
+
+/**
  * One entry per session the user has interacted with this tab. Keyed by
  * session id. "__new__" holds state for the not-yet-created session (first
  * message of a fresh chat). Lifted up here so nothing — view switches,

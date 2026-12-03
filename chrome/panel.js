@@ -449,7 +449,6 @@ function renderMarkdownSafe(src) {
 const VP_PLUGIN_META = [
   { key: "kanban-plugin", label: "Kanban" },
   { key: "data-table-plugin", label: "Data table" },
-  { key: "workflow-plugin", label: "Workflow" },
   { key: "calendar-plugin", label: "Calendar" },
 ];
 

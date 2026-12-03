@@ -15,4 +15,4 @@ This driver removes tool-cache entries older than 30 days (and enforces a
 The recovery archives get a much longer horizon because they are the only
 verbatim record of messages that left the context window.
 
-Runs daily at 04:17 to stay clear of the 6-hourly workflow cleanup.
+Runs daily at 04:17 local time.

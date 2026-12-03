@@ -5,7 +5,7 @@
  */
 import type { Message } from "../components/ChatView";
 import type { TraceEvent } from "../api";
-import { emptyState, prettifyStreamError, NEW_KEY, type ChatState } from "../types/chat";
+import { emptyState, prettifyStreamError, NEW_KEY, type ChatState, type RoutingInfo } from "../types/chat";
 import { sounds } from "./useSounds";
 
 type SetChatStates = React.Dispatch<React.SetStateAction<Map<string, ChatState>>>;
@@ -133,6 +133,7 @@ export function applyTurnStartedEvent(
   text: string,
   origin?: string,
   teamPass?: string,
+  routing?: RoutingInfo,
 ) {
   if (!text) return;
   setChatStates((prev) => {
@@ -163,8 +164,36 @@ export function applyTurnStartedEvent(
     if (!lastIsStreamingAsst) {
       msgs.push({ role: "assistant", content: "", trace: [], timeline: [], timestamp: new Date(), streaming: true });
     }
+    if (routing) {
+      const li = msgs.length - 1;
+      if (msgs[li].role === "assistant") {
+        msgs[li] = { ...msgs[li], routing };
+      }
+    }
     next.set(key, { ...cur, messages: msgs, thinking: true });
     return next;
+  });
+}
+
+/** Stamp the model-routing decision onto the trailing streaming assistant
+ * bubble (from `turn_started`'s `routing` payload on own streams, where the
+ * bubble already exists optimistically). No-op without a streaming bubble. */
+export function applyRoutingEvent(
+  setChatStates: SetChatStates,
+  key: string,
+  routing: RoutingInfo,
+) {
+  setChatStates((prev) => {
+    const next = new Map(prev);
+    const cur = next.get(key) ?? emptyState();
+    const msgs = [...cur.messages];
+    const lastIdx = msgs.length - 1;
+    if (lastIdx >= 0 && msgs[lastIdx].role === "assistant" && msgs[lastIdx].streaming) {
+      msgs[lastIdx] = { ...msgs[lastIdx], routing };
+      next.set(key, { ...cur, messages: msgs });
+      return next;
+    }
+    return prev;
   });
 }
 
@@ -378,6 +407,7 @@ export function applyDoneEvent(
         streaming: false,
         model: routedModel,
         ...(lastMsg?.bot ? { bot: lastMsg.bot } : {}),
+        ...(lastMsg?.routing ? { routing: lastMsg.routing } : {}),
         ...(preservedPartial ? { partial: preservedPartial } : {}),
       };
       const msgs = fresh.messages.slice(0, -1).concat(finalAsst);
@@ -414,6 +444,7 @@ export function applyDoneEvent(
           streaming: false,
           model: routedModel,
           ...(lastMsg.bot ? { bot: lastMsg.bot } : {}),
+          ...(lastMsg.routing ? { routing: lastMsg.routing } : {}),
           ...(preservedPartial ? { partial: preservedPartial } : {}),
         };
       }

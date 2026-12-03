@@ -79,8 +79,8 @@ pollers, MCP, GraphRAG, vault watcher.
 | `project_store.py` | 297 | projects == bots |
 | `bind.py` | 234 | loopback vs tailnet bind resolution |
 
-Routes (52 modules, 17.5k LOC) are in `server/routes/`. The big ones:
-`workflows.py` (1485), `vault_dashboard.py` (928), `sessions.py` (927),
+Routes (51 modules, ~16k LOC) are in `server/routes/`. The big ones:
+`vault_dashboard.py` (928), `sessions.py` (927),
 `vault_import.py` (889), `chat.py` (848), `graph.py` (841), `providers.py` (835).
 
 ### Vault — top-level `agent/src/nexus/`
@@ -93,7 +93,6 @@ separate stores:
 | `kanban-plugin: basic` | `vault_kanban/` (936) | `ui/.../KanbanBoard` |
 | `calendar-plugin: basic` | `vault_calendar/` (1145) | `ui/.../CalendarView` |
 | `data-table-plugin: basic` | `vault_datatable*.py` | `ui/.../DataTableView` |
-| `workflow-plugin: basic` | `workflows/` (2809) | `ui/.../WorkflowFlow` |
 | folder `_data.md` (`data-dashboard`) | `vault_dashboard.py` (589) | `ui/.../DataDashboardView` |
 
 Supporting: `vault.py` (427, the file store, 1 MiB text / 32 MiB binary caps),
@@ -130,18 +129,22 @@ text → element → vision.
 
 All scheduling rides loom's `HeartbeatScheduler` (60s tick, started in
 `app_lifespan.py`). Drivers in `heartbeat_drivers/`: calendar triggers,
-coordinator sweeps, dream, workflow cron, user heartbeats. Driver isolation is
+dream, user heartbeats. Driver isolation is
 mandatory — each `check()` gets its own task plus a hard timeout, and long work
 detaches. One inline LLM sweep once froze **all** scheduling for 20+ minutes.
 
 | Subsystem | Path | LOC | State |
 |---|---|---|---|
 | Dream | `dream/` | 1842 | **being reworked** — see `plan/ws3` |
-| Workflows | `workflows/` | 2809 | engine kept, UI being removed |
 | Coordinator | `coordinator.py` + `coordinator_tools.py` | 1105 | the "master chat" deputy |
-| Telegram | `telegram/` | 4279 | **most actively developed surface** |
 | Push | `push/` | 454 | Web Push + APNs |
 | Local LLM | `local_llm/` | 2136 + MLX modules | llama.cpp supervisor; MLX is in-process |
+
+The workflow engine (`workflows/`, `routes/workflows.py`, `workflow_schedule`/
+`workflow_cleanup` drivers, `manage_triggers`) and the hosted webhook broker
+(`broker/`, `routes/broker.py`, `[broker]` config) were **removed** (post-2026-12);
+recurring automation lives in `manage_heartbeat` + calendar events, and lane
+webhook URLs are the server's own (`POST /webhook/{token}` survives for kanban).
 
 ### Clients
 
@@ -161,7 +164,7 @@ detaches. One inline LLM sweep once froze **all** scheduling for 20+ minutes.
 | Vault meta | `vault_meta.sqlite` | `file_tags`, `file_links`, `file_meta` (mtime-incremental) |
 | Compaction archive | `vault/.session-memory/.parts/*.jsonl` + `parts_fts` | **the JSONL is the source of truth**; the index only points at it |
 | GraphRAG | `~/.nexus/graphrag/` | loom-owned triple store + Nexus `content_hashes`/`index_meta` manifest |
-| Dream / workflows / heartbeat | `dream_state.sqlite`, `workflow_runs.sqlite`, `heartbeat.db` | |
+| Dream / heartbeat | `dream_state.sqlite`, `heartbeat.db` | |
 | Site credentials | `site_credentials.db` + `keys/` | Fernet, 0600 |
 
 Nexus-added columns worth knowing: `sessions.{parent_session_id, hidden,
@@ -194,8 +197,8 @@ public API.
 `~/.nexus/config.toml` is canonical (`config_schema.py` 663,
 `config_file.py` 574). Sections: `[agent]`, `[providers.*]`, `[[models]]`,
 `[graphrag]`, `[search]`, `[scrape]`, `[transcription]`, `[tts]`, `[vault]`,
-`[ui]`, `[location]`, `[dream]`, `[mcp]`, `[delegate]`, `[broker]`,
-`[telegram]`, `[coordinator]`, `[browser]`, `[server]`, `[push]`.
+`[ui]`, `[location]`, `[dream]`, `[mcp]`, `[delegate]`,
+`[coordinator]`, `[browser]`, `[server]`, `[push]`.
 
 UI preferences are separate, in `~/.nexus/settings.json`
 (`server/settings.py`).

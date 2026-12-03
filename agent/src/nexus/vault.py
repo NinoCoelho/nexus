@@ -265,7 +265,7 @@ def _publish_update_events(rel_path: str, content: str) -> None:
     """Publish vault.indexed plus frontmatter-specific update events.
 
     Shared by the API write hooks and vault_watch (external changes) so
-    both paths emit the same kanban/workflow refresh signals to the UI.
+    both paths emit the same kanban refresh signals to the UI.
     """
     try:
         from .server.event_bus import publish
@@ -275,8 +275,6 @@ def _publish_update_events(rel_path: str, content: str) -> None:
         if fm is not None:
             if "kanban-plugin" in fm:
                 event_type = "vault.kanban_updated"
-            elif "workflow-plugin" in fm:
-                event_type = "vault.workflow_updated"
         if event_type != "vault.indexed":
             publish({"type": event_type, "path": rel_path})
     except Exception:

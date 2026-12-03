@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TraceEvent } from "../../api";
+import type { RoutingInfo } from "../../types/chat";
 import { classify } from "../../fileTypes";
 import { stripContextPreamble } from "../../contextPreamble";
 import { originLabel } from "../../originLabel";
@@ -96,6 +97,10 @@ export interface Message {
    * reasoning models (DeepSeek-R1, GLM thinking, …). Rendered as a collapsed
    * section so it doesn't pollute the visible reply. */
   thinking?: string;
+  /** Model-routing decision (rule or auto signal) that picked this turn's
+   * model — from `turn_started`'s `routing` payload. Live-only: not present
+   * on history reloads. */
+  routing?: RoutingInfo;
   /** Set when the turn didn't reach ``done`` — drives the Retry/Continue action row. */
   partial?: {
     status:
@@ -337,6 +342,7 @@ export default function ChatView({
                   pinned={msg.pinned ?? false}
                   reconnecting={msg.reconnecting}
                   bot={msg.bot}
+                  routing={msg.routing}
                   origin={msg.origin}
                   msgIndex={idx}
                   onFeedbackChange={onFeedbackChange}

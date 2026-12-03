@@ -12,7 +12,7 @@
 
 import type { ComponentType } from "react";
 import {
-  IconVault, IconWorkflow, IconDatabase, IconBot,
+  IconVault, IconDatabase, IconBot,
 } from "./Sidebar/icons";
 import type { AnyView } from "../routes";
 
@@ -37,7 +37,6 @@ const TABS: ReadonlyArray<{
     Icon: IconVault,
     alsoActiveFor: new Set<AnyView>(["kanban", "calendar"]),
   },
-  { id: "workflows", label: "Flows", Icon: IconWorkflow },
 ];
 
 export default function MobileTabBar({ view, onViewChange, onOpenDrawer }: Props) {

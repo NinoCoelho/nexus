@@ -282,9 +282,6 @@ export interface LaneWebhookInfo {
   enabled: boolean;
   url: string | null;
   token: string | null;
-  has_broker: boolean;
-  broker_connected: boolean;
-  signed_in: boolean;
 }
 
 export async function getLaneWebhook(path: string, laneId: string): Promise<LaneWebhookInfo> {

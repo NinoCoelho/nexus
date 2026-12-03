@@ -115,10 +115,6 @@ def venvs_dir() -> Path:
     return _base() / "venvs"
 
 
-def workflow_runs_db() -> Path:
-    return _base() / "workflow_runs.sqlite"
-
-
 def cookies_dir() -> Path:
     """Netscape cookie jars exported from the user's real browser.
 

@@ -17,7 +17,6 @@
 - **Human-in-the-loop** — `ask_user` and `terminal` tools gate actions behind SSE approval dialogs; YOLO mode for unattended runs. Web Push delivers prompts when the tab is closed.
 - **Public tunnel, no account** — `nexus tunnel start` exposes the server through a Cloudflare Quick Tunnel with an 8-character access code. No signup, no secrets in URLs.
 - **Native iOS client** — a SwiftUI app that pairs by QR (`nexus pair`), connects over your tailnet (Tailscale), and gives you every bot's chats, human-in-the-loop prompts, the vault, push notifications, and a live view + remote control of each bot's browser.
-- **Workflows** — visual flow-based automation with a React-flow graph editor, seven step types, five trigger types (webhook, schedule, fs_watch, event, manual), template autocomplete, and per-step run history.
 - **Nexus in Chrome** — a side-panel extension that puts the agent on the page you're actually looking at: per-tab conversations, a color-coded tab group for shared context, and a `page` tool that lets the agent read, click, type, scroll, navigate, and pull YouTube transcripts natively from your real browser tab.
 - **MCP integration** — connect to external MCP servers (stdio, HTTP, SSE) and use their tools natively, or expose Nexus tools to external hosts via server mode. One-box paste wizard in the Integrations tab makes setup trivial.
 - **Dreaming** — scheduled background agent that consolidates memories, extracts cross-session insights, refines skills, and rehearses scenarios during idle time. Dream journal, manual triggers, and staged skill-suggestion review in the UI.
@@ -207,7 +206,6 @@ The named volume holds `~/.nexus/` — sessions, vault, skills, secrets, and the
   - [Kanban, Calendar, DataTables, CSV](#kanban-calendar-datatables-csv)
   - [Calendar Triggers (Heartbeat)](#calendar-triggers-heartbeat)
   - [Dreaming (Background Agent)](#dreaming-background-agent)
-  - [Workflows](#workflows)
   - [Human-in-the-Loop (HITL)](#human-in-the-loop-hitl)
 - [Project Layout](#project-layout)
 - [Getting Started](#getting-started)
@@ -240,10 +238,10 @@ The agentic loop is powered by **Loom** — a reusable framework that provides t
 │                                                 │               │
 │      ┌─────────┬─────────┬─────────┬────────────┼──────────┬──────────┐    │
 │      │         │         │         │            │          │          │    │
-│  ┌───▼───┐ ┌───▼────┐ ┌──▼─────┐ ┌─▼────┐ ┌─────▼────┐ ┌───▼──┐ ┌───▼────┐ │
-│  │ Vault │ │Kanban+ │ │Skills+ │ │HITL +│ │Local LLM │ │Tunnel│ │Workflow│ │
-│  │GraphRAG│ │Calendar│ │ Guard │ │ Push │ │llama.cpp │ │tunnel│ │ Engine │ │
-│  └───────┘ └────────┘ └───────┘ └──────┘ └──────────┘ └──────┘ └────────┘ │
+│  ┌───▼───┐ ┌───▼────┐ ┌──▼─────┐ ┌─▼────┐ ┌─────▼────┐ ┌───▼──┐ │
+│  │ Vault │ │Kanban+ │ │Skills+ │ │HITL +│ │Local LLM │ │Tunnel│ │
+│  │GraphRAG│ │Calendar│ │ Guard │ │ Push │ │llama.cpp │ │tunnel│ │
+│  └───────┘ └────────┘ └───────┘ └──────┘ └──────────┘ └──────┘ │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -297,7 +295,6 @@ The agentic loop is powered by **Loom** — a reusable framework that provides t
 | **LaTeX / KaTeX** | Inline (`$...$`) and display (`$$...$$`) math rendering in MarkdownView via `remark-math` + `rehype-katex` |
 | **Per-Skill Venvs** | Skills can declare Python dependencies in `SKILL.toml`; Nexus creates isolated venvs per skill with managed dependencies, so skill installs never pollute the global environment |
 | **Dreaming** | Scheduled background agent consolidates memories, extracts insights, refines skills, rehearses scenarios. Four-phase cycle (consolidation → insight → skill refinement → rehearsal) with progressive depth, token budget, and a Dream Journal UI |
-| **Workflows** | Visual flow-based automation engine. Define multi-step workflows as vault markdown with `workflow-plugin: basic` frontmatter. Seven step types (tool call, agent session, MCP call, HTTP request, condition, transform, delay), five trigger types (webhook, schedule, fs_watch, event, manual). React-flow graph editor with drag-and-drop, template autocomplete (`{{steps.slug.result}}`), schema-driven parameter fields, interactive step inspector with live execution, and per-step run history |
 
 ---
 
@@ -670,70 +667,9 @@ graph TB
 
 **Prompt builder integration:** `_memory_summary()` includes "Recent Dream Insights" so the waking agent naturally references dream output.
 
-### Workflows
+### Workflows (removed)
 
-`agent/src/nexus/workflows/` implements a visual flow-based automation engine. Workflow definitions are stored as vault markdown files with `workflow-plugin: basic` frontmatter (consistent with kanban/calendar — no separate store).
-
-```mermaid
-graph TB
-    subgraph "Triggers"
-        WH["Webhook"]
-        CRON["Schedule (cron)"]
-        FSW["FS Watch (watchdog)"]
-        EVT["Event Bus"]
-        MAN["Manual"]
-    end
-
-    subgraph "Step Types"
-        TC["tool_call — call a registered tool"]
-        AS["agent_session — run an LLM chat"]
-        MC["mcp_call — call an MCP server tool"]
-        HR["http_request — HTTP with auth"]
-        COND["condition — branch (then/else)"]
-        XFORM["transform — template / LLM / script"]
-        DLY["delay — async sleep"]
-    end
-
-    subgraph "Engine"
-        ENG["Workflow Engine"]
-        TPL["Template Resolver ({{steps.slug...}})"]
-        RETRY["Retry Logic"]
-        HIST["Run History (SQLite)"]
-    end
-
-    subgraph "UI"
-        EDITOR["React-flow Graph Editor"]
-        INSPECTOR["Step Inspector"]
-        PALETTE["Palette (drag-and-drop)"]
-        RUNS["Run History Panel"]
-    end
-
-    WH & CRON & FSW & EVT & MAN --> ENG
-    ENG --> TC & AS & MC & HR & COND & XFORM & DLY
-    TC & AS & MC & HR & XFORM --> TPL
-    ENG --> RETRY --> HIST
-    EDITOR --> PALETTE
-    EDITOR --> INSPECTOR
-    HIST --> RUNS
-```
-
-**Step types:**
-
-| Type | Description |
-|---|---|
-| `tool_call` | Calls a registered Loom tool by name. Schema-driven parameter fields in the UI. |
-| `agent_session` | Creates a real chat session with an LLM. Supports text and JSON output formats with optional schema templates. |
-| `mcp_call` | Calls a tool on a connected MCP server via `McpManager`. |
-| `http_request` | HTTP call with auth support (API key bearer/header/query, basic auth, OAuth 2.0, custom headers). Credentials resolved at runtime via `secrets.resolve()`. |
-| `condition` | Evaluates an expression, branches to `then_step` or `else_step`. |
-| `transform` | Three modes: `template` (standard `{{...}}` substitution), `llm` (LLM transform without tools/reasoning), `script` (Python `exec()` with `data` variable). |
-| `delay` | Async sleep between steps. |
-
-**Triggers:** Five trigger types, each with its own driver. Webhook triggers generate tokens and receive at `POST /workflow/trigger/{token}`. Schedule triggers use cron-based heartbeat drivers. FS watch uses `watchdog`. Event triggers subscribe to the internal event bus. Manual triggers are user-initiated.
-
-**Template system:** Steps reference outputs from previous steps via `{{steps.mySlug.result}}` syntax. The UI provides a `TemplateInput` component with autocomplete (Tab to accept) for drag-and-drop step output references across all config fields.
-
-**Run history:** Separate SQLite at `~/.nexus/workflow_runs.sqlite` tracks run state and per-step outputs. SSE events (`workflow.run_completed`) published via the global event bus.
+The workflow engine (vault-markdown automation with `workflow-plugin: basic` frontmatter, `agent/src/nexus/workflows/`, the React-flow editor, schedule/fs_watch/rss/event/webhook triggers, `manage_triggers`) and the hosted webhook broker (`nexus-broker.dev` public URLs) were **removed**. Recurring automation lives in `manage_heartbeat` (cron / every-N / HH:MM schedules) and calendar events with `assignee: agent`; `POST /webhook/{token}` still works for kanban-lane webhooks (URLs are now the server's own, e.g. through a Tailscale tunnel for a stable public one). A boot notice lists any leftover `workflow-plugin` vault files so they can be rebuilt as heartbeats or calendar events — the markdown itself is never deleted.
 
 ### Human-in-the-Loop (HITL)
 
@@ -1107,12 +1043,11 @@ graph TB
     CONTENT --> CHAT & VAULT & KANBAN & GRAPH & AGENTG
 
     DREAM["DreamView (status / journal / suggestions / history)"]
-    WORKFLOW["WorkflowFlow (react-flow editor, palette, inspector)"]
     ALARM["AlarmNotification (calendar alarm stack)"]
     CTXDRP["ContextDropdown (zone gauge + strategies)"]
     MCPAPP["McpAppSandbox (sandboxed iframe for MCP Apps)"]
 
-    CONTENT --> DREAM & ALARM & CTXDRP & MCPAPP & WORKFLOW
+    CONTENT --> DREAM & ALARM & CTXDRP & MCPAPP
 
     SKILLD["SkillDrawer"]
     SETTD["SettingsDrawer (providers / models / advanced / integrations)"]
@@ -1133,7 +1068,6 @@ Frontend design decisions:
 | **SSE** | Manual `ReadableStream` parsing for POST SSE; native `EventSource` for session events |
 | **Mermaid** | Lazy-loaded on first `language-mermaid` block |
 | **Math** | `remark-math` + `rehype-katex` for inline/display LaTeX rendering |
-| **Workflow editor** | `@xyflow/react` v12 with controlled nodes (`applyNodeChanges`), draggable palette, debounced saves, template autocomplete (`TemplateInput`) |
 | **MCP Apps** | Sandboxed `<iframe sandbox="allow-scripts">` with `postMessage` JSON-RPC; `ui://nexus/*` resources rendered inline |
 | **3D graph** | force-graph + custom physics; 2D fallback |
 | **Mobile** | Capacitor-friendly responsive layout; iOS Xcode project under `ui/ios/` |
@@ -1190,13 +1124,6 @@ nexus/
 │       │       ├── local_llm.py / tunnel.py / push.py / share.py / notifications.py
 │               │       ├── graph.py / mcp.py / skill_wizard.py
 │       │       ├── dream.py                 # Dream status, trigger, journal, suggestions
-│       │       ├── workflows.py             # Workflow CRUD, webhook receiver, run history
-│       ├── workflows/                    # Visual flow-based automation engine
-│       │   ├── models.py                  # StepType, TriggerType, StepConfig, WorkflowConfig
-│       │   ├── engine.py                  # Sequential step execution with template resolution
-│       │   ├── parser.py                  # Vault markdown ↔ YAML frontmatter read/write
-│       │   ├── triggers.py                # Webhook, schedule, fs_watch, event, manual drivers
-│       │   └── store.py                   # Run history (SQLite)
 │       ├── mcp_resources/              # Internal ui://nexus/* HTML generators (kanban, dashboard, data_table)
 │       ├── skills/                     # SkillRegistry + SkillManager + guard
 │       ├── tools/                      # vault, kanban, kanban_query, calendar, datatable, csv,
@@ -1225,7 +1152,6 @@ nexus/
 │           ├── CalendarView/                # MonthGrid + WeekGrid + RepeatPicker + EventModal
 │           ├── GraphView.tsx + AgentGraphView.tsx + SubgraphCanvas3D.tsx
 │           ├── DreamView/                     # Dream status, journal, suggestions, run history
-│           ├── WorkflowFlow/                  # React-flow graph editor, step config panels, inspector
 │           ├── McpAppSandbox/                  # Sandboxed iframe for MCP App rendering
 │           ├── SkillWizard/                    # Multi-step guided skill discovery + build
 │           ├── MarkdownView.tsx             # react-markdown + remark-gfm + lazy mermaid + KaTeX
@@ -1665,18 +1591,6 @@ A user message that starts with `/` is intercepted before the LLM call and handl
 | `/dream/suggestions/{filename}` | DELETE | Dismiss suggestion |
 | `/dream/runs` | GET | Run history |
 
-### Workflows
-
-| Route | Method | Description |
-|---|---|---|
-| `/workflow` | GET | List workflow definitions |
-| `/workflow` | POST | Create workflow |
-| `/workflow/{path}` | GET / PUT / DELETE | Read / update / delete workflow |
-| `/workflow/{path}/trigger` | POST | Manual trigger |
-| `/workflow/trigger/{token}` | POST | Webhook trigger (token-based) |
-| `/workflow/{path}/runs` | GET | Run history for a workflow |
-| `/workflow/{path}/runs/{run_id}` | GET | Single run detail (per-step outputs) |
-
 ### Misc
 
 | Route | Method | Description |
@@ -1931,7 +1845,7 @@ export NEXUS_LLM_MODEL="gpt-4o"
 ├── graphrag/            # Vault-wide GraphRAG store (entities + relations + embeddings)
 ├── skills/              # Agent skills
 ├── dream_state.sqlite   # Dream run history, budget tracking, explored territory
-├── workflow_runs.sqlite # Workflow execution history, per-step outputs
+├── heartbeat.db # Heartbeat scheduler state (driver schedules + last-run tracking)
 ├── local_llm/           # Downloaded GGUFs
 ├── push/                # VAPID keys + subscriptions
 ├── cookies/              # Exported browser cookies (Netscape format, per domain)

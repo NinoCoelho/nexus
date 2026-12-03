@@ -557,9 +557,9 @@ def _notice_orphan_workflows() -> None:
     so it self-silences once they are rebuilt or removed.
     """
     try:
-        from ..home import vault_dir
+        from ..home import vault_root
 
-        root = vault_dir()
+        root = vault_root()
         if not root.exists():
             return
         orphans: list[str] = []

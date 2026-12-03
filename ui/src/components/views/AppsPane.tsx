@@ -28,7 +28,6 @@ interface Props {
     onViewEntityGraph: (path: string) => void;
     onOpenCalendar: (path: string) => void;
     onOpenInVault: (path: string) => void;
-    onOpenWorkflow: (path: string) => void;
   };
   onOpenInVault: (path: string) => void;
 }

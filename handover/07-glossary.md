@@ -53,8 +53,8 @@ prose-heavy history plus an unavailable summarizer was unshrinkable and the
 session died permanently.
 
 **Heartbeat** — the 60s scheduler tick (loom's `HeartbeatScheduler`) that
-drives all background work: calendar triggers, coordinator sweeps, dream,
-workflow cron, user heartbeats. Each **driver** runs isolated with a hard
+drives all background work: calendar triggers, dream,
+user heartbeats. Each **driver** runs isolated with a hard
 timeout.
 
 **history_recall** — a tool that searches *everything*, including what
@@ -99,7 +99,8 @@ as HTML comments: `<!-- nx:id=<uuid> -->`, `<!-- nx:session=<sid> -->`,
 
 **Origin** — two different things. On a *message*, the channel it came from
 (`web`, `chrome-extension`, `ios`, `telegram`). On a *session*, a JSON blob
-`{kind, source, run_id}` recording what created it (calendar, kanban, workflow)
+`{kind, source, run_id}` recording what created it (calendar, kanban; the
+removed workflow engine also wrote `kind: "workflow"` rows)
 — used to keep scheduler-created sessions out of chat lists.
 
 **`page` tool vs `browser` tool** — two surfaces, one perception contract.
@@ -137,8 +138,8 @@ parallel loop. The message is queued on the runner and injected as a user
 message at the next tool-batch boundary; if the turn ends first, a follow-up
 turn is chained.
 
-**Session** — one conversation. May be visible, `hidden` (subagents, workflow
-runs, scheduler fires) or `archived` (soft-hidden, restorable). After
+**Session** — one conversation. May be visible, `hidden` (subagents, scheduler
+fires) or `archived` (soft-hidden, restorable). After
 [`plan/ws2`](plan/ws2-single-thread.md) each bot has exactly one *visible* one.
 
 **Skill** — a markdown file (plus optional scripts and a `SKILL.toml` declaring
@@ -161,7 +162,7 @@ page reads could consume an entire turn's budget.
 
 **Vault** — `~/.nexus/vault/`, a folder of markdown files. **The user's data
 and the source of truth.** Has FTS5 search, a tag index, a backlinks graph, and
-GraphRAG on top. Kanban boards, calendars, data tables and workflows are all
+GraphRAG on top. Kanban boards, calendars and data tables are all
 *just vault files* identified by a frontmatter key.
 
 **Watermark** — a per-session high-water mark of estimated tokens, used to stop
