@@ -129,6 +129,11 @@ button {
 button:hover { border-color: var(--accent-lo); color: var(--fg); }
 button:disabled { opacity: 0.5; cursor: default; }
 #btnStop { color: var(--bad); }
+#btnClear.armed {
+  color: var(--bad);
+  border-color: color-mix(in srgb, var(--bad) 40%, transparent);
+  background: color-mix(in srgb, var(--bad) 10%, transparent);
+}
 
 #groupBadge {
   font-size: 11px;

@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Eraser } from "lucide-react";
 import { transcribeVaultAudio, uploadVaultFiles, type SlashCommand } from "../../api";
 import { sounds } from "../../hooks/useSounds";
 import { looksLikeSpeech } from "../../lib/speechDetect";
@@ -599,20 +600,6 @@ export default function InputBar({
         )}
         <div className="input-bar">
           <div className="input-bar-left">
-            {onClearContext && (
-              <button
-                className="input-icon-btn"
-                onClick={onClearContext}
-                aria-label="Clear context — archive this conversation and start a fresh one"
-                title="Clear context — archive this conversation and start a fresh one (the assistant keeps a summary memory)"
-              >
-                <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M4 16h12" />
-                  <path d="M7 13l6-6 2 2-6 6H7v-2z" />
-                  <path d="M11 5l2-2 2 2-2 2" />
-                </svg>
-              </button>
-            )}
             <button
               className="input-icon-btn"
               onClick={() => fileInputRef.current?.click()}
@@ -687,6 +674,16 @@ export default function InputBar({
               </svg>
             )}
           </button>
+          {onClearContext && (
+            <button
+              className="input-icon-btn input-clear-btn"
+              onClick={onClearContext}
+              aria-label="Clear context — archive this conversation and start a fresh one"
+              title="Clear context — archive this conversation and start a fresh one (the assistant keeps a summary memory)"
+            >
+              <Eraser size={16} strokeWidth={1.75} />
+            </button>
+          )}
         </div>
       </div>
       <input

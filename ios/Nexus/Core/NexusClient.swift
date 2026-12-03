@@ -144,6 +144,29 @@ final class NexusClient {
         _ = try await run(request("sessions/\(id)/archive", method: "PATCH", body: EmptyBody()))
     }
 
+    struct ClearContextResult: Decodable {
+        var sessionId: String
+        var rotated: Bool
+        enum CodingKeys: String, CodingKey {
+            case sessionId = "session_id"
+            case rotated
+        }
+    }
+
+    /// POST /sessions/{id}/clear-context — "change the subject": the
+    /// conversation is archived (restorable, still searchable by the bot)
+    /// and the response names the successor session, which the caller must
+    /// rebind to. One thread per bot is preserved — the pointer rotates.
+    func clearContext(id: String) async throws -> ClearContextResult {
+        struct EmptyBody: Encodable {}
+        let data = try await run(request("sessions/\(id)/clear-context", method: "POST", body: EmptyBody()))
+        do {
+            return try decoder.decode(ClearContextResult.self, from: data)
+        } catch {
+            throw APIError.decode("\(ClearContextResult.self): \(String(describing: error).prefix(300))")
+        }
+    }
+
     // MARK: - Chat
 
     struct SendMessageBody: Encodable {

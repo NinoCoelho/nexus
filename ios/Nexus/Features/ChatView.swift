@@ -69,6 +69,9 @@ struct ChatView: View {
     @State private var searchCursor = 0            // index into searchMatches
     @FocusState private var searchFocused: Bool
 
+    // Clear context ("change the subject") confirmation.
+    @State private var showClearConfirm = false
+
     struct QueuedMessage: Identifiable, Equatable {
         let id: String
         var text: String
@@ -127,6 +130,15 @@ struct ChatView: View {
                     }
                     .accessibilityLabel("All chats")
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showClearConfirm = true
+                    } label: {
+                        Image(systemName: "eraser")
+                    }
+                    .accessibilityLabel("Clear context — archive this conversation and start a fresh one")
+                    .disabled(isStreaming)
+                }
             }
             if isStreaming {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -150,6 +162,14 @@ struct ChatView: View {
             if phase == .active {
                 Task { await resyncAfterBackground() }
             }
+        }
+        .confirmationDialog("Clear context?", isPresented: $showClearConfirm, titleVisibility: .visible) {
+            Button("Clear context", role: .destructive) {
+                Task { await clearContext() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This conversation moves to the archive (restorable from the bot's workspace) and a fresh context starts. The bot keeps a summary memory and can still recall details on demand.")
         }
     }
 
@@ -720,6 +740,35 @@ struct ChatView: View {
         } catch {
             self.error = error.localizedDescription
             initialSettled = true
+        }
+    }
+
+    // MARK: - Clear context
+
+    /// "Change the subject": archive this conversation, continue on the
+    /// fresh thread the server returns. One thread per bot — the pointer
+    /// rotates, the old transcript stays searchable (history_recall) and
+    /// restorable from the bot's workspace. The new session carries a
+    /// summary of what was discussed, so the bot keeps the gist.
+    private func clearContext() async {
+        guard let client = servers.client, let sid = effectiveSessionId, !isStreaming else { return }
+        do {
+            let out = try await client.clearContext(id: sid)
+            guard out.rotated else { return }
+            // Rebind to the successor: new session id, empty transcript.
+            // The events channel is bound to the old sid — restart it.
+            eventsTask?.cancel()
+            resolvedSessionId = out.sessionId
+            messages = []
+            queuedMessages = []
+            pendingRequest = nil
+            title = bot?.name ?? ""
+            error = nil
+            initialSettled = false
+            startEventsChannel()
+            await initialLoad()
+        } catch {
+            self.error = error.localizedDescription
         }
     }
 

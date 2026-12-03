@@ -28,6 +28,7 @@ const els = {
   btnStop: document.getElementById("btnStop"),
   btnGrant: document.getElementById("btnGrant"),
   btnShareLogin: document.getElementById("btnShareLogin"),
+  btnClear: document.getElementById("btnClear"),
   btnGroup: document.getElementById("btnGroup"),
   groupBadge: document.getElementById("groupBadge"),
   btnSend: document.getElementById("btnSend"),
@@ -139,6 +140,7 @@ function setBusy(busy) {
   // dropped.
   els.input.disabled = state.closed;
   els.btnForward.disabled = busy;
+  els.btnClear.disabled = busy;
   if (!busy) els.input.focus();
 }
 
@@ -2055,6 +2057,58 @@ async function openBotThread(botId) {
   await switchSession(sid, botId === MAIN_BOT_ID ? null : botId);
 }
 
+// ── Clear context ─────────────────────────────────────────────────────────
+// "Change the subject": POST /sessions/{id}/clear-context archives this
+// conversation (restorable from the bot's workspace, still searchable by the
+// bot via history_recall) and returns the successor session id, which the tab
+// rebinds to — one thread per bot is preserved, the pointer just moves.
+// Two-tap arm/confirm: the panel has no dialog primitives and native
+// confirm() is out.
+let clearArmTimer = null;
+
+function disarmClear() {
+  if (clearArmTimer) {
+    clearTimeout(clearArmTimer);
+    clearArmTimer = null;
+  }
+  els.btnClear.classList.remove("armed");
+  els.btnClear.textContent = "Clear";
+}
+
+async function clearContext() {
+  if (chat.streaming || state.closed || !state.sessionId) return;
+  if (!els.btnClear.classList.contains("armed")) {
+    els.btnClear.classList.add("armed");
+    els.btnClear.textContent = "Sure?";
+    clearArmTimer = setTimeout(disarmClear, 4000);
+    return;
+  }
+  disarmClear();
+  let out;
+  try {
+    const r = await fetch(`${apiBase()}/sessions/${state.sessionId}/clear-context`, {
+      method: "POST",
+    });
+    if (!r.ok) {
+      const body = await r.json().catch(() => null);
+      status(body?.detail || `clear failed (${r.status})`);
+      return;
+    }
+    out = await r.json();
+  } catch (_) {
+    status("clear failed — is the server reachable?");
+    return;
+  }
+  if (!out.rotated) {
+    status("nothing to clear yet — say something first");
+    return;
+  }
+  // The thread id changed; rebind the tab exactly like a bot switch. The
+  // owning bot is the same, so the project id carries over.
+  await switchSession(out.session_id, state.projectId);
+  status("context cleared — the previous conversation is in the archive");
+}
+
 // Rebind the tab to a server-known session (a bot's thread or a team chat) —
 // recorded by the service worker, then reloaded.
 async function switchSession(sessionId, projectId) {
@@ -2067,6 +2121,7 @@ async function switchSession(sessionId, projectId) {
   state.sessionId = sessionId;
   state.projectId = projectId || null;
   state.team = null;
+  disarmClear();
   resetChatState();
   updateBotChip();
   updateTeamStrip();
@@ -2595,6 +2650,7 @@ async function init() {
   els.btnStop.addEventListener("click", stopTurn);
   els.btnGrant.addEventListener("click", grantAccess);
   els.btnShareLogin.addEventListener("click", shareLogin);
+  els.btnClear.addEventListener("click", clearContext);
   els.btnGroup.addEventListener("click", addToGroup);
   els.btnForward.addEventListener("click", openForward);
   els.botChip.addEventListener("click", openBotPicker);

@@ -210,6 +210,21 @@
   cursor: not-allowed;
 }
 
+/* Clear context — sits after the send/mic button, deliberately quieter. */
+.input-clear-btn {
+  width: 28px;
+  height: 28px;
+  align-self: flex-end;
+  margin: 0 2px 3px 0;
+  color: var(--fg-faint);
+  opacity: 0.75;
+}
+
+.input-clear-btn:hover {
+  color: var(--fg-dim);
+  opacity: 1;
+}
+
 /* ── Popover menu ── */
 
 .input-menu {
