@@ -305,7 +305,7 @@ export default function App() {
       let changed = false;
       const next = new Map(prev);
       for (const [key, state] of next) {
-        if (state.selectedModel && !availableModels.includes(state.selectedModel)) {
+        if (!state.selectedModel || !availableModels.includes(state.selectedModel)) {
           next.set(key, { ...state, selectedModel: pick(state.selectedModel) });
           changed = true;
         }

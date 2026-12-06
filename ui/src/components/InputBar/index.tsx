@@ -532,7 +532,11 @@ export default function InputBar({
   }, [openFollowUpMic]);
 
   const isStop = busy || recording;
-  const showModelBadge = !hasContent && !!selectedModel;
+  // The badge must stay visible while the input has content — hiding it on
+  // the first keystroke made the model picker unreachable mid-composition.
+  // Render it whenever models exist, even with an empty selection, so the
+  // picker is always reachable (a missing selectedModel used to hide it).
+  const showModelBadge = !!models && models.length > 0;
 
   return (
     <div className="input-bar-wrapper">
@@ -638,7 +642,7 @@ export default function InputBar({
           )}
           {showModelBadge && (
             <ModelBadge
-              selectedModel={selectedModel!}
+              selectedModel={selectedModel ?? ""}
               models={models}
               menuOpen={menuOpen}
               menuRef={menuRef}

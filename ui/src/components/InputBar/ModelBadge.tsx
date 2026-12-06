@@ -8,7 +8,7 @@ interface Props {
 }
 
 export default function ModelBadge({ selectedModel, models, menuOpen, menuRef, onToggleMenu, onSelectModel }: Props) {
-  const badgeLabel = selectedModel.split("/").pop();
+  const badgeLabel = selectedModel ? selectedModel.split("/").pop() : "Model";
   return (
     <div className="input-model-badge-wrap" ref={menuRef}>
       <button
@@ -23,19 +23,25 @@ export default function ModelBadge({ selectedModel, models, menuOpen, menuRef, o
         </svg>
         {badgeLabel}
       </button>
-      {menuOpen && models && models.length >= 1 && (
+      {menuOpen && (
         <div className="input-menu input-menu--badge">
           <div className="input-menu-group">
             <span className="input-menu-heading">Model</span>
-            {models.map((m) => (
-              <button
-                key={m}
-                className={`input-menu-item${selectedModel === m ? " is-active" : ""}`}
-                onClick={() => onSelectModel(m)}
-              >
-                {m.split("/").pop()}
+            {models && models.length >= 1 ? (
+              models.map((m) => (
+                <button
+                  key={m}
+                  className={`input-menu-item${selectedModel === m ? " is-active" : ""}`}
+                  onClick={() => onSelectModel(m)}
+                >
+                  {m.split("/").pop()}
+                </button>
+              ))
+            ) : (
+              <button className="input-menu-item" disabled>
+                No models available
               </button>
-            ))}
+            )}
           </div>
         </div>
       )}
