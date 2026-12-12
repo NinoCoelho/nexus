@@ -8,9 +8,15 @@ import UniformTypeIdentifiers
 /// non-text clipboard contents. Here the paste gesture is intercepted:
 /// images (screenshot), videos and files (Copy in the Files app) on the
 /// clipboard are routed to attachment staging, while text-only paste keeps
-/// the stock insertion. Matching the previous TextField contract, the
-/// return key submits instead of inserting a newline (mobile keyboards
-/// don't offer a newline-with-modifier; the send path is unchanged).
+/// the stock insertion. The return key inserts a newline — drafts are
+/// multiline and sending belongs to the send button.
+///
+/// Sizing: `sizeThatFits` answers with the height that fits the *proposed*
+/// width. Without it, SwiftUI falls back to the text view's intrinsic
+/// size, which (with scrolling off) is the width of the longest unwrapped
+/// line — the whole composer row would then grow past the screen instead
+/// of word-wrapping. Growth is capped at `maxLines`; a taller draft scrolls
+/// internally with the caret kept visible.
 struct ComposerTextView: UIViewRepresentable {
 
     @Binding var text: String
@@ -18,20 +24,31 @@ struct ComposerTextView: UIViewRepresentable {
     var disabled: Bool
     /// Paste carried a non-text item — stage it as an attachment.
     var onPasteAttachment: () -> Void
-    var onSubmit: () -> Void
-    /// Current ideal height, pushed up so SwiftUI can size the frame.
+    /// Current ideal height, pushed up so SwiftUI can size the frame (the
+    /// representable is re-measured only on layout passes — typing notifies
+    /// through this callback instead).
     var onHeightChange: (CGFloat) -> Void
+    /// Editing focus changed — the composer draws an active ring.
+    var onFocusChange: (Bool) -> Void
 
-    /// Growth ceiling for the composer: ~38% of the screen (capped at
-    /// 420pt). A fixed 128pt cap turned long drafts into a tiny window
-    /// with internal scrolling almost immediately; an adaptive ceiling
-    /// keeps the transcript visible while still bounding the composer.
+    /// Growth ceiling for the composer, in text lines. Beyond that the
+    /// draft scrolls internally instead of covering the transcript.
+    static let maxLines = 3
+    /// Floor: one line of text.
+    static let minHeight: CGFloat = 22
+
     static func maxLinesHeight(for tv: UITextView) -> CGFloat {
-        // The view's window is the reliable screen source (UIScreen.main
-        // is deprecated); fall back to a common portrait height when the
-        // view isn't attached yet — the next fit pass corrects it.
-        let screenHeight = tv.window?.windowScene?.screen.bounds.height ?? 844
-        return min(screenHeight * 0.38, 420)
+        let lineHeight = tv.font?.lineHeight ?? 20
+        return CGFloat(maxLines) * ceil(lineHeight)
+    }
+
+    /// Height that fits the content in `width` under the composer rules:
+    /// at least one line, at most `maxLines`.
+    static func fittingHeight(for tv: UITextView, width: CGFloat) -> CGFloat {
+        let fit = tv.sizeThatFits(
+            CGSize(width: width, height: .greatestFiniteMagnitude)
+        ).height
+        return min(max(fit, minHeight), maxLinesHeight(for: tv))
     }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -43,6 +60,9 @@ struct ComposerTextView: UIViewRepresentable {
         tv.isScrollEnabled = false
         tv.textContainerInset = .zero
         tv.textContainer.lineFragmentPadding = 0
+        // Dragging past the composer puts the keyboard away (standard
+        // transcript-with-draft behavior).
+        tv.keyboardDismissMode = .interactive
         tv.delegate = context.coordinator
         tv.onPasteAttachment = { context.coordinator.parent.onPasteAttachment() }
 
@@ -74,6 +94,19 @@ struct ComposerTextView: UIViewRepresentable {
         tv.alpha = disabled ? 0.5 : 1
     }
 
+    /// Deterministic sizing (iOS 16+): report the fitting height for the
+    /// proposed width instead of letting SwiftUI read the text view's
+    /// intrinsic size — the intrinsic path is what made long lines push
+    /// the composer row sideways instead of wrapping.
+    func sizeThatFits(
+        _ proposal: ProposedViewSize,
+        uiView: AttachPasteTextView,
+        context: Context
+    ) -> CGSize? {
+        guard let width = proposal.width, width > 0 else { return nil }
+        return CGSize(width: width, height: Self.fittingHeight(for: uiView, width: width))
+    }
+
     static let placeholderTag = 0x4E545811  // "NTX."
 
     final class Coordinator: NSObject, UITextViewDelegate {
@@ -87,16 +120,15 @@ struct ComposerTextView: UIViewRepresentable {
             fitHeight(tv as! AttachPasteTextView)
         }
 
-        func textView(
-            _ tv: UITextView,
-            shouldChangeTextIn range: NSRange,
-            replacementText txt: String
-        ) -> Bool {
-            if txt == "\n" {
-                parent.onSubmit()
-                return false
-            }
-            return true
+        // No "\n" interception: the return key inserts a newline and the
+        // send button sends (drafts are multiline by design).
+
+        func textViewDidBeginEditing(_ tv: UITextView) {
+            parent.onFocusChange(true)
+        }
+
+        func textViewDidEndEditing(_ tv: UITextView) {
+            parent.onFocusChange(false)
         }
 
         func syncPlaceholder(_ tv: UITextView) {
@@ -104,13 +136,16 @@ struct ComposerTextView: UIViewRepresentable {
             label?.isHidden = !tv.text.isEmpty
         }
 
-        /// Grow with content up to the adaptive ceiling, then scroll
-        /// internally — always keeping the caret visible in scroll mode.
+        /// Grow with content up to the ceiling, then scroll internally —
+        /// always keeping the caret visible in scroll mode.
         func fitHeight(_ tv: UITextView) {
             let fit = tv.sizeThatFits(
                 CGSize(width: tv.bounds.width, height: .greatestFiniteMagnitude)
             ).height
-            let target = min(max(fit, 22), ComposerTextView.maxLinesHeight(for: tv))
+            let target = min(
+                max(fit, ComposerTextView.minHeight),
+                ComposerTextView.maxLinesHeight(for: tv)
+            )
             tv.isScrollEnabled = fit > target + 1
             // Once internal scrolling kicks in, keep the caret on screen:
             // without this the cursor can drift above the visible frame

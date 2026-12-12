@@ -52,6 +52,8 @@ struct ChatView: View {
     @State private var attachmentUploading = false
     /// Composer text view height (grows with content, caps at max lines).
     @State private var composerHeight: CGFloat = 22
+    /// The draft is being edited — drives the active ring on the capsule.
+    @State private var composerFocused = false
     // Voice memo (hold-to-talk): the recorder is app-wide single-use but
     // the button lives in this composer.
     @StateObject private var recorder = VoiceMemoRecorder()
@@ -130,6 +132,13 @@ struct ChatView: View {
                     }
                     .accessibilityLabel("All chats")
                 }
+            }
+            // Clear context is a session-level action, not a bot-level one:
+            // keep the eraser whenever a live session exists — even if the
+            // bot roster failed to resolve (`bot(for:)` returns nil on an
+            // empty roster) — and hide it on a brand-new chat (nothing to
+            // clear; the session is created by the first send).
+            if effectiveSessionId != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showClearConfirm = true
@@ -264,14 +273,22 @@ struct ChatView: View {
                 GeometryReader { viewport in
                     ZStack {
                         ScrollView {
-                            VStack(spacing: 10) {
-                                ForEach(displayMessages) { message in
+                            // Spacing 0: each row carries its own gap, so
+                            // consecutive same-sender messages can group
+                            // tightly and day headers can breathe.
+                            VStack(spacing: 0) {
+                                ForEach(Array(displayMessages.enumerated()), id: \.element.seq) { index, message in
+                                    let previous = index > 0 ? displayMessages[index - 1] : nil
+                                    if let label = daySeparatorLabel(for: message, after: previous) {
+                                        dayHeader(label)
+                                    }
                                     MessageBubble(
                                         message: message,
                                         highlight: highlightTerm,
                                         client: servers.client,
                                         localData: pendingLocalData
                                     )
+                                    .padding(.top, rowGap(for: message, after: previous))
                                     .id(message.seq)
                                 }
                                 if searchNoResults {
@@ -281,7 +298,9 @@ struct ChatView: View {
                                         .padding(.top, 40)
                                 }
                                 if !thinkingText.isEmpty {
-                                    ThinkingBlock(text: thinkingText).id("thinking")
+                                    ThinkingBlock(text: thinkingText)
+                                        .padding(.top, 10)
+                                        .id("thinking")
                                 }
                                 if isStreaming {
                                     VStack(alignment: .leading, spacing: 6) {
@@ -295,15 +314,18 @@ struct ChatView: View {
                                         }
                                     }
                                     .padding(12)
+                                    // The live reply is a bot bubble like the
+                                    // settled ones — capped, tailed, leading.
+                                    .background(Theme.bubbleBot, in: MessageBubble.bubbleShape(isUser: false))
+                                    .frame(maxWidth: MessageBubble.bubbleMaxWidth, alignment: .leading)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(Theme.bubbleBot, in: RoundedRectangle(cornerRadius: 14))
+                                    .padding(.top, 10)
                                     .id("streaming")
                                 }
                                 if let toolActivity {
-                                    Label(toolActivity, systemImage: "wrench.and.screwdriver")
-                                        .font(.caption)
-                                        .foregroundStyle(Theme.subtleText)
+                                    MessageBubble.toolChip(toolActivity)
                                         .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.top, 10)
                                         .id("tool")
                                 }
                             }
@@ -415,6 +437,87 @@ struct ChatView: View {
         static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
             value = nextValue()
         }
+    }
+
+    // MARK: - Day grouping + row gaps
+
+    private enum DayFormat {
+        /// Stable bucket per calendar day.
+        static let key: DateFormatter = {
+            let f = DateFormatter()
+            f.dateFormat = "yyyy-MM-dd"
+            return f
+        }()
+        /// "Today", "Yesterday", then a date — localized for free.
+        static let label: DateFormatter = {
+            let f = DateFormatter()
+            f.dateStyle = .medium
+            f.doesRelativeDateFormatting = true
+            return f
+        }()
+    }
+
+    /// Server timestamps are ISO strings, occasionally missing the zone
+    /// suffix or carrying fractional seconds — the same tolerance Lenient
+    /// applies at decode time.
+    private static let isoZoned = ISO8601DateFormatter()
+    private static let isoFractional: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return f
+    }()
+
+    fileprivate static func parseDate(_ iso: String?) -> Date? {
+        guard let iso, !iso.isEmpty else { return nil }
+        return isoFractional.date(from: iso)
+            ?? isoZoned.date(from: iso)
+            ?? isoZoned.date(from: iso + "Z")
+    }
+
+    /// Stable identity for gap grouping: user vs a bot (or tool rows).
+    fileprivate static func senderKey(_ message: ChatMessage) -> String {
+        message.role == "user"
+            ? "user"
+            : (message.bot?.handle ?? message.bot?.name ?? "bot:\(message.role)")
+    }
+
+    /// Header label when the day changed since the previous row (or this
+    /// is the first row with a known date). nil → no header; messages
+    /// without a parseable timestamp stay in the previous group (optimistic
+    /// bubbles carry no timestamp).
+    private func daySeparatorLabel(for message: ChatMessage, after previous: ChatMessage?) -> String? {
+        guard let date = ChatView.parseDate(message.createdAt) else { return nil }
+        if let previous,
+           let prevDate = ChatView.parseDate(previous.createdAt),
+           DayFormat.key.string(from: prevDate) == DayFormat.key.string(from: date) {
+            return nil
+        }
+        return DayFormat.label.string(from: date)
+    }
+
+    /// Vertical gap above a row: roomy across day boundaries and sender
+    /// changes, tight when the same sender continues (grouped style).
+    private func rowGap(for message: ChatMessage, after previous: ChatMessage?) -> CGFloat {
+        guard let previous else { return 0 }
+        if daySeparatorLabel(for: message, after: previous) != nil { return 14 }
+        let senderChanged = ChatView.senderKey(previous) != ChatView.senderKey(message)
+        let longPause: Bool = {
+            guard let a = ChatView.parseDate(previous.createdAt),
+                  let b = ChatView.parseDate(message.createdAt) else { return false }
+            return b.timeIntervalSince(a) > 300
+        }()
+        return senderChanged || longPause ? 10 : 3
+    }
+
+    private func dayHeader(_ label: String) -> some View {
+        Text(label)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(Theme.subtleText)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(Theme.subtleText.opacity(0.08), in: Capsule())
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.top, 10)
     }
 
     // MARK: - In-chat search
@@ -571,64 +674,7 @@ struct ChatView: View {
             if !stagedAttachments.isEmpty {
                 stagedStrip
             }
-            HStack(alignment: .bottom, spacing: 8) {
-                Menu {
-                    Button {
-                        showCamera = true
-                    } label: {
-                        Label("Take photo", systemImage: "camera")
-                    }
-                    Button {
-                        showLibrary = true
-                    } label: {
-                        Label("Photo library", systemImage: "photo")
-                    }
-                    Button {
-                        pasteFromClipboard(menu: true)
-                    } label: {
-                        Label("Paste", systemImage: "doc.on.clipboard")
-                    }
-                    Button {
-                        showFileImporter = true
-                    } label: {
-                        Label("Files…", systemImage: "folder")
-                    }
-                } label: {
-                    Image(systemName: "paperclip")
-                        .font(.system(size: 20))
-                        .foregroundStyle(Theme.subtleText)
-                }
-                .disabled(pendingRequest != nil || attachmentUploading)
-                .accessibilityLabel("Attach")
-
-                ComposerTextView(
-                    text: $input,
-                    placeholder: recorder.recording ? "Recording…" : (isStreaming ? "Queue a message…" : "Message"),
-                    disabled: pendingRequest != nil || recorder.recording,
-                    onPasteAttachment: { pasteFromClipboard(menu: false) },
-                    onSubmit: { send() },
-                    onHeightChange: { composerHeight = $0 }
-                )
-                .frame(height: composerHeight)
-                .padding(10)
-                .background(Theme.panel, in: RoundedRectangle(cornerRadius: 18))
-
-                VoiceMemoButton(
-                    recorder: recorder,
-                    disabled: pendingRequest != nil || isStreaming
-                        || attachmentUploading || composerHasContent,
-                    onSend: { name, data in sendVoiceMemo(name: name, data: data) }
-                )
-
-                Button {
-                    send()
-                } label: {
-                    Image(systemName: isStreaming ? "plus.circle" : "arrow.up.circle.fill")
-                        .font(.system(size: 30))
-                        .foregroundStyle(composerHasContent ? Theme.accent : Theme.subtleText)
-                }
-                .disabled(!composerHasContent)
-            }
+            composerCapsule
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
@@ -657,6 +703,114 @@ struct ChatView: View {
         ) { result in
             handleFileSelection(result)
         }
+    }
+
+    /// Single-capsule input row: attach · draft · [mic | send]. One rounded
+    /// surface replaces the old three loose elements; the draft is the
+    /// flexible middle — it wraps and grows up to the composer's line cap.
+    private var composerCapsule: some View {
+        HStack(alignment: .bottom, spacing: 4) {
+            attachMenu
+
+            ComposerTextView(
+                text: $input,
+                placeholder: recorder.recording ? "Recording…" : (isStreaming ? "Queue a message…" : "Message"),
+                disabled: pendingRequest != nil || recorder.recording,
+                onPasteAttachment: { pasteFromClipboard(menu: false) },
+                onHeightChange: { composerHeight = $0 },
+                onFocusChange: { composerFocused = $0 }
+            )
+            // maxWidth .infinity is what makes the draft wrap: without a
+            // flexible width the text view reports its unwrapped-line ideal
+            // width and pushes the whole row past the screen.
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: composerHeight)
+
+            trailingSlot
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(Theme.panel, in: RoundedRectangle(cornerRadius: 21))
+        .overlay {
+            // Active ring while the draft is being edited.
+            RoundedRectangle(cornerRadius: 21)
+                .stroke(Theme.accent.opacity(composerFocused ? 0.4 : 0), lineWidth: 1)
+        }
+        .animation(.easeOut(duration: 0.18), value: composerHeight)
+        .animation(.easeInOut(duration: 0.2), value: composerFocused)
+        .animation(.easeInOut(duration: 0.2), value: composerHasContent)
+    }
+
+    /// The trailing slot swaps by draft state: mic (hold to talk) on an
+    /// empty draft, send once there is something to send — or the queue
+    /// marker while a turn streams. The states are mutually exclusive
+    /// (the mic is disabled while content exists), so one slot serves
+    /// both without growing the row.
+    @ViewBuilder
+    private var trailingSlot: some View {
+        if composerHasContent || isStreaming {
+            sendButton
+                .transition(.scale(scale: 0.6, anchor: .trailing).combined(with: .opacity))
+        } else {
+            VoiceMemoButton(
+                recorder: recorder,
+                disabled: pendingRequest != nil || isStreaming || attachmentUploading,
+                onSend: { name, data in sendVoiceMemo(name: name, data: data) }
+            )
+            .transition(.opacity)
+        }
+    }
+
+    /// Send (or queue while streaming): filled accent circle, dimmed when
+    /// there is nothing to send.
+    private var sendButton: some View {
+        Button {
+            send()
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(composerHasContent ? Theme.accent : Theme.subtleText.opacity(0.3))
+                Image(systemName: isStreaming ? "plus" : "arrow.up")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+            .frame(width: 30, height: 30)
+        }
+        .disabled(!composerHasContent)
+        .accessibilityLabel(isStreaming ? "Queue message" : "Send message")
+    }
+
+    private var attachMenu: some View {
+        Menu {
+            Button {
+                showCamera = true
+            } label: {
+                Label("Take photo", systemImage: "camera")
+            }
+            Button {
+                showLibrary = true
+            } label: {
+                Label("Photo library", systemImage: "photo")
+            }
+            Button {
+                pasteFromClipboard(menu: true)
+            } label: {
+                Label("Paste", systemImage: "doc.on.clipboard")
+            }
+            Button {
+                showFileImporter = true
+            } label: {
+                Label("Files…", systemImage: "folder")
+            }
+        } label: {
+            Image(systemName: "paperclip")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(Theme.subtleText)
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
+        }
+        .disabled(pendingRequest != nil || attachmentUploading)
+        .accessibilityLabel("Attach")
     }
 
     private var composerHasContent: Bool {
@@ -1202,6 +1356,39 @@ struct MessageBubble: View {
     @ObservedObject private var tts = TTSSpeaker.shared
 
     private var isUser: Bool { message.role == "user" }
+
+    /// Bubble cap: long messages wrap inside the bubble instead of
+    /// stretching it edge to edge (leaves ~20% gutter on a phone screen).
+    fileprivate static let bubbleMaxWidth: CGFloat = 320
+
+    /// Chat-bubble geometry: 18pt corners with a 6pt "tail" on the
+    /// sender's side — what makes a row read as a bubble, not a slab.
+    fileprivate static func bubbleShape(isUser: Bool) -> UnevenRoundedRectangle {
+        UnevenRoundedRectangle(
+            topLeadingRadius: 18,
+            bottomLeadingRadius: isUser ? 18 : 6,
+            bottomTrailingRadius: isUser ? 6 : 18,
+            topTrailingRadius: 18
+        )
+    }
+
+    /// Discrete system-activity chip — the live tool line and historical
+    /// tool rows share the look.
+    fileprivate static func toolChip(_ text: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "wrench.and.screwdriver")
+                .font(.caption2)
+            Text(text)
+                .font(.caption)
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .foregroundStyle(Theme.subtleText)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Theme.subtleText.opacity(0.08), in: Capsule())
+    }
+
     private var speakable: Bool {
         !isUser && message.role != "tool" && !message.content.displayText.isEmpty
     }
@@ -1221,9 +1408,7 @@ struct MessageBubble: View {
                 Badge(text: "@\(bot.handle ?? bot.name ?? "bot")")
             }
             if message.role == "tool" {
-                Label(String(message.content.displayText.prefix(80)), systemImage: "wrench.and.screwdriver")
-                    .font(.caption2)
-                    .foregroundStyle(Theme.subtleText)
+                MessageBubble.toolChip(String(message.content.displayText.prefix(80)))
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if case .parts(let parts) = message.content,
                       parts.contains(where: { $0.renderKind != "text" }) {
@@ -1233,8 +1418,14 @@ struct MessageBubble: View {
                     ? AnyView(userText)
                     : AnyView(MarkdownText(markdown: message.content.displayText, highlight: highlight)))
                     .padding(12)
+                    // Background hugs the content (a bubble); the row then
+                    // aligns it to the sender's side with a width cap so
+                    // long text wraps inside instead of stretching full
+                    // width. (Applying the background after the
+                    // full-width frame used to paint the whole row.)
+                    .background(isUser ? Theme.bubbleUser : Theme.bubbleBot, in: Self.bubbleShape(isUser: isUser))
+                    .frame(maxWidth: Self.bubbleMaxWidth, alignment: isUser ? .trailing : .leading)
                     .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
-                    .background(isUser ? Theme.bubbleUser : Theme.bubbleBot, in: RoundedRectangle(cornerRadius: 14))
             }
         }
         .contextMenu {
@@ -1276,8 +1467,9 @@ struct MessageBubble: View {
             }
         }
         .padding(12)
+        .background(isUser ? Theme.bubbleUser : Theme.bubbleBot, in: Self.bubbleShape(isUser: isUser))
+        .frame(maxWidth: Self.bubbleMaxWidth, alignment: isUser ? .trailing : .leading)
         .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
-        .background(isUser ? Theme.bubbleUser : Theme.bubbleBot, in: RoundedRectangle(cornerRadius: 14))
     }
 
     @ViewBuilder
