@@ -128,7 +128,7 @@ In `~/.nexus/config.toml`:
 key_path = "~/keys/AuthKey_ABC123.p8"   # from apple.com developer account
 key_id = "ABC123"
 team_id = "TEAM12345"
-bundle_id = "com.nexus.app"
+bundle_id = "com.ninocoelho.nexus"
 environment = "sandbox"                  # "production" for TestFlight/App Store
 ```
 
