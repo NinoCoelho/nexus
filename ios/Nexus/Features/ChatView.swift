@@ -334,9 +334,8 @@ struct ChatView: View {
                                     }
                                     .padding(12)
                                     // The live reply is a bot bubble like the
-                                    // settled ones — capped, tailed, leading.
+                                    // settled ones — full width, tailed, leading.
                                     .background(Theme.bubbleBot, in: MessageBubble.bubbleShape(isUser: false))
-                                    .frame(maxWidth: MessageBubble.bubbleMaxWidth, alignment: .leading)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.top, 10)
                                     .id("streaming")
@@ -1464,10 +1463,6 @@ struct MessageBubble: View {
 
     private var isUser: Bool { message.role == "user" }
 
-    /// Bubble cap: long messages wrap inside the bubble instead of
-    /// stretching it edge to edge (leaves ~20% gutter on a phone screen).
-    fileprivate static let bubbleMaxWidth: CGFloat = 320
-
     /// Chat-bubble geometry: 18pt corners with a 6pt "tail" on the
     /// sender's side — what makes a row read as a bubble, not a slab.
     fileprivate static func bubbleShape(isUser: Bool) -> UnevenRoundedRectangle {
@@ -1567,12 +1562,9 @@ struct MessageBubble: View {
             if !isUser { actionFooter }
         }
         .padding(12)
-        // Background hugs the content (a bubble); the row then aligns it
-        // to the sender's side with a width cap so long text wraps inside
-        // instead of stretching full width. (Applying the background
-        // after the full-width frame used to paint the whole row.)
+        // Background hugs the content row (full width); the row aligns
+        // it to the sender's side.
         .background(isUser ? Theme.bubbleUser : Theme.bubbleBot, in: Self.bubbleShape(isUser: isUser))
-        .frame(maxWidth: Self.bubbleMaxWidth, alignment: isUser ? .trailing : .leading)
         .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
     }
 
@@ -1664,7 +1656,6 @@ struct MessageBubble: View {
         }
         .padding(12)
         .background(isUser ? Theme.bubbleUser : Theme.bubbleBot, in: Self.bubbleShape(isUser: isUser))
-        .frame(maxWidth: Self.bubbleMaxWidth, alignment: isUser ? .trailing : .leading)
         .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
     }
 
