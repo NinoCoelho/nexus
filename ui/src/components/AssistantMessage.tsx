@@ -21,6 +21,7 @@ import { useBotDirectory, type BotRef } from "../hooks/useBotDirectory";
  */
 import VaultFilePreview from "./VaultFilePreview";
 import ActivityTimeline from "./ActivityTimeline";
+import TextSelectModal from "./TextSelectModal";
 import { useTTS } from "../hooks/useTTS";
 import { originLabel } from "../originLabel";
 import type { RoutingInfo } from "../types/chat";
@@ -107,6 +108,7 @@ function inlineResourcesFromTrace(trace?: TraceEvent[]): { uri: string; toolResu
 function AssistantMessage({ content, trace, timeline, timestamp, streaming, onOpenInVault, model, sessionId, seq, feedback, onFeedbackChange, pinned, onPinChange, msgIndex, thinking, reconnecting, bot, routing, origin, onMentionBot, onForwardToBot }: Props) {
   const { t } = useTranslation("chat");
   const [copied, setCopied] = useState(false);
+  const [selectOpen, setSelectOpen] = useState(false);
   const tts = useTTS();
   const [previewPath, setPreviewPath] = useState<string | null>(null);
   const [localFeedback, setLocalFeedback] = useState<"up" | "down" | null>(feedback ?? null);
@@ -388,6 +390,17 @@ function AssistantMessage({ content, trace, timeline, timestamp, streaming, onOp
           )}
           <button
             className="bubble-action-btn"
+            onClick={() => setSelectOpen(true)}
+            title={t("chat:assistant.selectText")}
+            aria-label={t("chat:assistant.selectTextAria")}
+          >
+            <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="3" y="3" width="10" height="10" rx="1.5" strokeDasharray="2.4 2.4" />
+            </svg>
+            <span>{t("chat:assistant.selectText")}</span>
+          </button>
+          <button
+            className="bubble-action-btn"
             onClick={handleCopy}
             title={copied ? t("chat:assistant.copied") : t("chat:assistant.copyMarkdown")}
             aria-label={t("chat:assistant.copyMarkdownAria")}
@@ -411,6 +424,7 @@ function AssistantMessage({ content, trace, timeline, timestamp, streaming, onOp
           </button>
         </div>
       </div>
+      {selectOpen && <TextSelectModal text={content} onClose={() => setSelectOpen(false)} />}
       <VaultFilePreview
         path={previewPath}
         onClose={() => setPreviewPath(null)}

@@ -42,7 +42,15 @@
     "copy": "Copy",
     "copied": "Copied",
     "copyMarkdown": "Copy markdown",
-    "copyMarkdownAria": "Copy markdown"
+    "copyMarkdownAria": "Copy markdown",
+    "copyCode": "Copy code",
+    "copyCodeAria": "Copy code block",
+    "selectText": "Select",
+    "selectTextAria": "Select part of this message to copy",
+    "selectTitle": "Select text",
+    "selectCopySelection": "Copy selection",
+    "selectCopyAll": "Copy all",
+    "selectClose": "Close"
   },
   "limit": {
     "banner": "Hit the per-turn tool-call limit ({{limit}}). How do you want to proceed?",

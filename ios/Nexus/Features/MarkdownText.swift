@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// Lightweight markdown renderer for chat bubbles and vault files.
 /// Block-level structure is parsed here; inline emphasis/links/code go
@@ -161,19 +162,7 @@ struct MarkdownText: View {
                 .font(level <= 2 ? .title3.bold() : .subheadline.bold())
                 .padding(.top, 2)
         case .code(let lang, let body):
-            VStack(alignment: .leading, spacing: 4) {
-                if let lang, !lang.isEmpty {
-                    Text(lang.uppercased())
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(Theme.subtleText)
-                }
-                Text(body)
-                    .font(.system(.caption, design: .monospaced))
-                    .textSelection(.enabled)
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.subtleText.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            CodeBlockView(lang: lang, code: body)
         case .bullet(let items):
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(items.enumerated()), id: \.offset) { _, item in
@@ -222,6 +211,55 @@ struct MarkdownText: View {
             attributed = MarkdownText.applyingHighlight(highlight, to: attributed)
         }
         return attributed
+    }
+}
+
+// MARK: - Code block
+
+/// Fenced code block: tapping anywhere on it copies the whole body to the
+/// clipboard (success haptic + brief confirmation badge). Long-press still
+/// runs native text selection for picking part of the code.
+struct CodeBlockView: View {
+    let lang: String?
+    let code: String
+
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                if let lang, !lang.isEmpty {
+                    Text(lang.uppercased())
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Theme.subtleText)
+                }
+                Spacer(minLength: 0)
+                if copied {
+                    Label("Copied", systemImage: "checkmark")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Theme.accent)
+                        .transition(.opacity)
+                }
+            }
+            Text(code)
+                .font(.system(.caption, design: .monospaced))
+                .textSelection(.enabled)
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.subtleText.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+        .contentShape(RoundedRectangle(cornerRadius: 8))
+        .onTapGesture { copy() }
+    }
+
+    private func copy() {
+        UIPasteboard.general.string = code
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        withAnimation(.easeOut(duration: 0.15)) { copied = true }
+        Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            withAnimation(.easeIn(duration: 0.2)) { copied = false }
+        }
     }
 }
 

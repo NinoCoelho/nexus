@@ -151,6 +151,41 @@
   padding: 0;
 }
 
+/* Code-block copy (MarkdownView's `pre` override) — works anywhere the
+   markdown renderer runs, chat or vault preview. */
+.code-block {
+  position: relative;
+}
+.code-copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 6px;
+  font-size: 11px;
+  color: var(--fg-dim);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 6px);
+  cursor: pointer;
+  opacity: 0.65;
+  transition: all 120ms;
+}
+.code-block:hover .code-copy-btn,
+.code-copy-btn:focus-visible {
+  opacity: 1;
+}
+.code-copy-btn:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+.code-copy-btn.is-done {
+  color: var(--accent);
+  border-color: var(--accent);
+  opacity: 1;
+}
+
 .asst-body ul, .asst-body ol {
   margin: 0.4em 0;
   padding-left: 1.4em;

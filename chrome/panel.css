@@ -295,6 +295,114 @@ button:disabled { opacity: 0.5; cursor: default; }
   font-size: 12px;
 }
 
+/* Code-block copy (wrapCodeBlocks) + message action footer + undo row —
+   ports of the web UI's .code-copy-btn / .asst-footer / .rollback-undo-row
+   at side-panel scale. */
+.code-block {
+  position: relative;
+}
+.code-copy-btn {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-family: inherit;
+  color: var(--fg-dim);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 6px);
+  cursor: pointer;
+  opacity: 0.65;
+  transition: all 120ms;
+}
+.code-block:hover .code-copy-btn,
+.code-copy-btn:focus-visible {
+  opacity: 1;
+}
+.code-copy-btn:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.asst-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--bubble-asst-border);
+}
+.bubble-action-btn {
+  background: none;
+  border: none;
+  padding: 3px 6px;
+  font-size: 11px;
+  font-family: inherit;
+  color: var(--bubble-fg-dim, var(--fg-dim));
+  cursor: pointer;
+  border-radius: var(--radius, 6px);
+  transition: all 120ms;
+}
+.bubble-action-btn:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+
+.undo-row {
+  display: flex;
+  justify-content: center;
+  padding: 8px 0 4px;
+}
+.undo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  font-size: 12px;
+  font-family: inherit;
+  color: var(--fg-dim);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: all 120ms;
+}
+.undo-btn:hover {
+  color: var(--fg);
+  background: var(--bg-hover);
+}
+.undo-btn.confirming {
+  color: var(--bad);
+  border-color: var(--bad);
+}
+
+/* Raw-text selection popup (openTextSelect). */
+.text-dlg {
+  width: min(560px, 92vw);
+}
+.text-select-area {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 200px;
+  max-height: 50vh;
+  resize: vertical;
+  padding: 8px 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--fg);
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 6px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.text-select-area:focus {
+  border-color: var(--accent);
+}
+
 .asst-body ul, .asst-body ol { margin: 0.4em 0; padding-left: 1.4em; }
 
 .asst-body a {

@@ -42,7 +42,15 @@
     "copy": "Copiar",
     "copied": "Copiado",
     "copyMarkdown": "Copiar markdown",
-    "copyMarkdownAria": "Copiar markdown"
+    "copyMarkdownAria": "Copiar markdown",
+    "copyCode": "Copiar código",
+    "copyCodeAria": "Copiar bloco de código",
+    "selectText": "Selecionar",
+    "selectTextAria": "Selecionar parte desta mensagem para copiar",
+    "selectTitle": "Selecionar texto",
+    "selectCopySelection": "Copiar seleção",
+    "selectCopyAll": "Copiar tudo",
+    "selectClose": "Fechar"
   },
   "limit": {
     "banner": "Atingiu o limite de chamadas por turno ({{limit}}). Como deseja prosseguir?",

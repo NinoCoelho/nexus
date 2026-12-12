@@ -46,4 +46,12 @@ enum Lenient {
     static func isoString<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) -> String? {
         try? c.decode(String.self, forKey: key)
     }
+
+    /// Plain string field ("up"/"down" feedback, etc.), tolerating an
+    /// integer that some surfaces send instead.
+    static func stringValue<K: CodingKey>(_ c: KeyedDecodingContainer<K>, _ key: K) -> String? {
+        if let s = try? c.decode(String.self, forKey: key) { return s }
+        if let i = try? c.decode(Int.self, forKey: key) { return String(i) }
+        return nil
+    }
 }

@@ -1,0 +1,32 @@
+/* TextSelectModal — raw-text picker for copying part of a message. */
+
+.text-select-dialog {
+  width: min(680px, 94vw);
+}
+
+.text-select-area {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 240px;
+  max-height: 52vh;
+  resize: vertical;
+  padding: 10px 12px;
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--fg);
+  background: var(--bg-inset);
+  border: 1px solid var(--border);
+  border-radius: var(--radius, 6px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  outline: none;
+}
+.text-select-area:focus {
+  border-color: var(--accent);
+}
+
+/* Three actions: Close · Copy selection · Copy all (primary last). */
+.text-select-actions {
+  justify-content: flex-end;
+}

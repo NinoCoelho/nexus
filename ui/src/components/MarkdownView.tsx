@@ -14,6 +14,7 @@
 
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import ReactMarkdown from "react-markdown";
+import { useTranslation } from "react-i18next";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
@@ -35,6 +36,51 @@ import {
  */
 function normalizeMathDelimiters(text: string): string {
   return text.replace(/\$\$\s*\$\$/g, "$$");
+}
+
+/** Fenced-code wrapper: floats a copy button over the block. Copies the
+ *  rendered text content (the code itself, not the markdown fence). The
+ *  inner `pre` stays untouched, so `.asst-body pre` styling keeps applying. */
+function CodeBlock({ children }: { children?: React.ReactNode }) {
+  const { t } = useTranslation("chat");
+  const preRef = useRef<HTMLPreElement>(null);
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    const text = preRef.current?.textContent ?? "";
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1400);
+    } catch {
+      // clipboard may be blocked
+    }
+  };
+
+  return (
+    <div className="code-block">
+      <pre ref={preRef}>{children}</pre>
+      <button
+        type="button"
+        className={`code-copy-btn${copied ? " is-done" : ""}`}
+        onClick={() => void copy()}
+        title={copied ? t("chat:assistant.copied") : t("chat:assistant.copyCode")}
+        aria-label={t("chat:assistant.copyCodeAria")}
+      >
+        {copied ? (
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+            <polyline points="3 8 7 12 13 4" />
+          </svg>
+        ) : (
+          <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="5" y="5" width="8" height="9" rx="1.5" />
+            <path d="M3 10V3a1 1 0 0 1 1-1h7" />
+          </svg>
+        )}
+      </button>
+    </div>
+  );
 }
 
 function escapeCurrencyDollars(text: string): string {
@@ -199,6 +245,9 @@ export default function MarkdownView({
           const url = rewriteVaultMediaUrl(typeof src === "string" ? src : undefined);
           return <img src={url} alt={alt ?? ""} {...rest} />;
         },
+        pre: ({ children: preChildren }: React.HTMLAttributes<HTMLPreElement> & { children?: React.ReactNode }) => (
+          <CodeBlock>{preChildren}</CodeBlock>
+        ),
         code: ({
           className,
           children: codeChildren,

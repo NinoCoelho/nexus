@@ -54,6 +54,10 @@ struct ChatView: View {
     @State private var composerHeight: CGFloat = 22
     /// The draft is being edited — drives the active ring on the capsule.
     @State private var composerFocused = false
+    /// Message whose raw text is open in the selection sheet (copy part of it).
+    @State private var selectionTarget: ChatMessage?
+    /// Undo-last-turn confirmation.
+    @State private var showUndoConfirm = false
     // Voice memo (hold-to-talk): the recorder is app-wide single-use but
     // the button lives in this composer.
     @StateObject private var recorder = VoiceMemoRecorder()
@@ -180,6 +184,17 @@ struct ChatView: View {
         } message: {
             Text("This conversation moves to the archive (restorable from the bot's workspace) and a fresh context starts. The bot keeps a summary memory and can still recall details on demand.")
         }
+        .confirmationDialog("Undo last turn?", isPresented: $showUndoConfirm, titleVisibility: .visible) {
+            Button("Undo", role: .destructive) {
+                Task { await undoLastTurn() }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("The last response and your message will be removed. Your text will be restored to the input so you can edit and resend.")
+        }
+        .sheet(item: $selectionTarget) { target in
+            TextSelectionSheet(text: target.content.displayText)
+        }
     }
 
     // MARK: - Model picker
@@ -286,7 +301,11 @@ struct ChatView: View {
                                         message: message,
                                         highlight: highlightTerm,
                                         client: servers.client,
-                                        localData: pendingLocalData
+                                        localData: pendingLocalData,
+                                        canFeedback: effectiveSessionId != nil,
+                                        onFeedback: { value in setFeedback(seq: message.seq, value: value) },
+                                        onPin: { setPin(seq: message.seq, pinned: !(message.pinned ?? false)) },
+                                        onSelect: { selectionTarget = message }
                                     )
                                     .padding(.top, rowGap(for: message, after: previous))
                                     .id(message.seq)
@@ -327,6 +346,11 @@ struct ChatView: View {
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .padding(.top, 10)
                                         .id("tool")
+                                }
+                                if showUndoRow {
+                                    undoRow
+                                        .padding(.top, 12)
+                                        .id("undo")
                                 }
                             }
                             .padding(12)
@@ -392,6 +416,11 @@ struct ChatView: View {
                     .onTapGesture { hideKeyboard() }
                 }
             }
+            // Grouped background: the bot bubble (secondary grouped)
+            // is a raised card against it in both appearances — on the
+            // default systemBackground the light-mode bubble was white
+            // on white and invisible.
+            .background(Theme.background)
         }
     }
 
@@ -926,6 +955,76 @@ struct ChatView: View {
         }
     }
 
+    // MARK: - Undo last turn + message actions
+
+    /// Same gating philosophy as the web's rollback-undo-row: only on a
+    /// settled, non-empty, real session, and not while something else owns
+    /// the turn (search filters the transcript, so it hides there too).
+    private var showUndoRow: Bool {
+        !isStreaming && !messages.isEmpty && effectiveSessionId != nil
+            && pendingRequest == nil && !showSearch
+    }
+
+    private var undoRow: some View {
+        Button {
+            showUndoConfirm = true
+        } label: {
+            Label("Undo last turn", systemImage: "arrow.uturn.backward")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Theme.subtleText)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 7)
+                .background(Theme.panel, in: Capsule())
+                .overlay(Capsule().stroke(Theme.subtleText.opacity(0.25), lineWidth: 1))
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .accessibilityLabel("Undo last turn")
+    }
+
+    /// Remove the trailing reply + last user message; the draft comes
+    /// back in the composer for editing and resending.
+    private func undoLastTurn() async {
+        guard let client = servers.client, let sid = effectiveSessionId, !isStreaming else { return }
+        do {
+            let out = try await client.rollbackLastMessage(sessionId: sid)
+            await refreshTranscript(sid)
+            if let text = out.removedUserContent, !text.isEmpty {
+                input = text
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// Optimistic local update, then the PATCH; errors surface as the toast.
+    private func setFeedback(seq: Int, value: String?) {
+        guard let client = servers.client, let sid = effectiveSessionId else { return }
+        if let idx = messages.firstIndex(where: { $0.seq == seq }) {
+            messages[idx].feedback = value
+        }
+        Task {
+            do {
+                try await client.setMessageFeedback(sessionId: sid, seq: seq, value: value)
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func setPin(seq: Int, pinned: Bool) {
+        guard let client = servers.client, let sid = effectiveSessionId else { return }
+        if let idx = messages.firstIndex(where: { $0.seq == seq }) {
+            messages[idx].pinned = pinned
+        }
+        Task {
+            do {
+                try await client.setMessagePin(sessionId: sid, seq: seq, pinned: pinned)
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
     // MARK: - Attachment staging
 
     private func stage(name: String?, data: Data) {
@@ -1349,6 +1448,14 @@ struct MessageBubble: View {
     /// as displayed — lets image/audio/document parts render before the
     /// upload has even reached the vault.
     var localData: [String: Data] = [:]
+    /// Web-parity footer gates + callbacks (defaults keep the view usable
+    /// unwired). Feedback value is the server's "up"/"down"; nil clears.
+    var canFeedback: Bool = false
+    var onFeedback: ((String?) -> Void)? = nil
+    var onPin: (() -> Void)? = nil
+    var onSelect: (() -> Void)? = nil
+
+    @State private var copied = false
 
     // TTS availability/playback state lives on the shared speaker; being
     // observed here is what re-hides the Speak item the moment a server
@@ -1414,18 +1521,7 @@ struct MessageBubble: View {
                       parts.contains(where: { $0.renderKind != "text" }) {
                 partsBubble(parts)
             } else {
-                (isUser
-                    ? AnyView(userText)
-                    : AnyView(MarkdownText(markdown: message.content.displayText, highlight: highlight)))
-                    .padding(12)
-                    // Background hugs the content (a bubble); the row then
-                    // aligns it to the sender's side with a width cap so
-                    // long text wraps inside instead of stretching full
-                    // width. (Applying the background after the
-                    // full-width frame used to paint the whole row.)
-                    .background(isUser ? Theme.bubbleUser : Theme.bubbleBot, in: Self.bubbleShape(isUser: isUser))
-                    .frame(maxWidth: Self.bubbleMaxWidth, alignment: isUser ? .trailing : .leading)
-                    .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
+                textBubble
             }
         }
         .contextMenu {
@@ -1450,7 +1546,106 @@ struct MessageBubble: View {
                     }
                 }
             }
-            // Future message actions (👍/👎 feedback) plug in here.
+            Button {
+                onSelect?()
+            } label: {
+                Label("Select text", systemImage: "character.cursor.ibeam")
+            }
+            // Future message actions plug in here.
+        }
+    }
+
+    // MARK: - Text bubble + action footer
+
+    /// Text bubble — assistant messages carry the web-parity action
+    /// footer inside the card.
+    private var textBubble: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            (isUser
+                ? AnyView(userText)
+                : AnyView(MarkdownText(markdown: message.content.displayText, highlight: highlight)))
+            if !isUser { actionFooter }
+        }
+        .padding(12)
+        // Background hugs the content (a bubble); the row then aligns it
+        // to the sender's side with a width cap so long text wraps inside
+        // instead of stretching full width. (Applying the background
+        // after the full-width frame used to paint the whole row.)
+        .background(isUser ? Theme.bubbleUser : Theme.bubbleBot, in: Self.bubbleShape(isUser: isUser))
+        .frame(maxWidth: Self.bubbleMaxWidth, alignment: isUser ? .trailing : .leading)
+        .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
+    }
+
+    /// Web `.asst-footer` parity: pin · thumbs · speak · select · copy —
+    /// small right-aligned icons under a hairline divider, inside the
+    /// bubble.
+    @ViewBuilder
+    private var actionFooter: some View {
+        HStack(spacing: 2) {
+            Spacer(minLength: 0)
+            if canFeedback {
+                footerButton(
+                    icon: message.pinned == true ? "pin.fill" : "pin",
+                    active: message.pinned == true,
+                    action: { onPin?() }
+                )
+                .accessibilityLabel(message.pinned == true ? "Unpin message" : "Pin message")
+                footerButton(
+                    icon: message.feedback == "up" ? "hand.thumbsup.fill" : "hand.thumbsup",
+                    active: message.feedback == "up",
+                    action: { onFeedback?(message.feedback == "up" ? nil : "up") }
+                )
+                .accessibilityLabel("Good response")
+                footerButton(
+                    icon: message.feedback == "down" ? "hand.thumbsdown.fill" : "hand.thumbsdown",
+                    active: message.feedback == "down",
+                    action: { onFeedback?(message.feedback == "down" ? nil : "down") }
+                )
+                .accessibilityLabel("Bad response")
+            }
+            if speakable, !tts.unavailable {
+                footerButton(
+                    icon: tts.speakingKey == speakKey ? "stop.circle.fill" : "speaker.wave.2",
+                    active: tts.speakingKey == speakKey,
+                    action: { tts.toggle(key: speakKey, text: message.content.displayText, client: client) }
+                )
+                .accessibilityLabel(tts.speakingKey == speakKey ? "Stop speaking" : "Speak message")
+            }
+            footerButton(icon: "character.cursor.ibeam", active: false, action: { onSelect?() })
+                .accessibilityLabel("Select text")
+            footerButton(
+                icon: copied ? "checkmark" : "doc.on.doc",
+                active: copied,
+                action: { copyMessage() }
+            )
+            .accessibilityLabel(copied ? "Copied" : "Copy message")
+        }
+        .padding(.top, 7)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Theme.subtleText.opacity(0.15))
+                .frame(height: 0.5)
+        }
+    }
+
+    private func footerButton(icon: String, active: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(active ? Theme.accent : Theme.subtleText)
+                .padding(5)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func copyMessage() {
+        UIPasteboard.general.string = message.content.displayText
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        copied = true
+        Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            copied = false
         }
     }
 
@@ -1465,6 +1660,7 @@ struct MessageBubble: View {
             ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
                 partSurface(part)
             }
+            if !isUser { actionFooter }
         }
         .padding(12)
         .background(isUser ? Theme.bubbleUser : Theme.bubbleBot, in: Self.bubbleShape(isUser: isUser))
@@ -1537,6 +1733,71 @@ struct TypingDots: View {
             }
         }
         .onAppear { phase = true }
+    }
+}
+
+// MARK: - Text selection sheet
+
+/// The full raw text of a message in a non-editable, selectable text view:
+/// native selection handles + system copy for picking part of the text,
+/// "Copy all" in the header for the whole thing.
+struct TextSelectionSheet: View {
+    let text: String
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var copiedAll = false
+
+    var body: some View {
+        NavigationStack {
+            SelectableTextView(text: text)
+                .padding(.horizontal, 12)
+                .navigationTitle("Select text")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Done") { dismiss() }
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            UIPasteboard.general.string = text
+                            UINotificationFeedbackGenerator().notificationOccurred(.success)
+                            copiedAll = true
+                            Task {
+                                try? await Task.sleep(for: .seconds(1.2))
+                                copiedAll = false
+                            }
+                        } label: {
+                            Label(
+                                copiedAll ? "Copied" : "Copy all",
+                                systemImage: copiedAll ? "checkmark" : "doc.on.doc"
+                            )
+                        }
+                        .accessibilityLabel("Copy entire message")
+                    }
+                }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}
+
+/// UITextView wrapped for selection-only display: `isEditable = false`
+/// keeps it read-only while `isSelectable = true` gives native selection
+/// handles and the system copy callout.
+struct SelectableTextView: UIViewRepresentable {
+    let text: String
+
+    func makeUIView(context: Context) -> UITextView {
+        let tv = UITextView()
+        tv.text = text
+        tv.font = .systemFont(ofSize: 16)
+        tv.isEditable = false
+        tv.isSelectable = true
+        tv.backgroundColor = .clear
+        return tv
+    }
+
+    func updateUIView(_ uiView: UITextView, context: Context) {
+        if uiView.text != text { uiView.text = text }
     }
 }
 

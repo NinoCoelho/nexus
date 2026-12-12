@@ -167,6 +167,54 @@ final class NexusClient {
         }
     }
 
+    // MARK: - Message actions (web-parity footer)
+
+    struct RollbackResult: Decodable {
+        var removedCount: Int
+        var remainingMessages: Int
+        var removedUserContent: String?
+        enum CodingKeys: String, CodingKey {
+            case removedCount = "removed_count"
+            case remainingMessages = "remaining_messages"
+            case removedUserContent = "removed_user_content"
+        }
+    }
+
+    /// DELETE /sessions/{id}/messages/last — "undo last turn": drop the
+    /// trailing assistant reply and the last user message. The removed
+    /// draft text comes back so the caller can restore the composer.
+    func rollbackLastMessage(sessionId: String) async throws -> RollbackResult {
+        let data = try await run(request("sessions/\(sessionId)/messages/last", method: "DELETE"))
+        do {
+            return try decoder.decode(RollbackResult.self, from: data)
+        } catch {
+            throw APIError.decode("\(RollbackResult.self): \(String(describing: error).prefix(300))")
+        }
+    }
+
+    private struct FeedbackBody: Encodable { var value: String? }
+
+    /// PATCH /sessions/{id}/messages/{seq}/feedback — thumbs up/down;
+    /// nil clears the rating.
+    func setMessageFeedback(sessionId: String, seq: Int, value: String?) async throws {
+        _ = try await run(request(
+            "sessions/\(sessionId)/messages/\(seq)/feedback",
+            method: "PATCH",
+            body: FeedbackBody(value: value)
+        ))
+    }
+
+    private struct PinBody: Encodable { var pinned: Bool }
+
+    /// PATCH /sessions/{id}/messages/{seq}/pin — pinned flag toggle.
+    func setMessagePin(sessionId: String, seq: Int, pinned: Bool) async throws {
+        _ = try await run(request(
+            "sessions/\(sessionId)/messages/\(seq)/pin",
+            method: "PATCH",
+            body: PinBody(pinned: pinned)
+        ))
+    }
+
     // MARK: - Chat
 
     struct SendMessageBody: Encodable {

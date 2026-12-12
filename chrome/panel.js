@@ -439,7 +439,28 @@ function renderMarkdownSafe(src) {
   const tpl = document.createElement("template");
   tpl.innerHTML = html;
   sanitizeMd(tpl.content);
+  wrapCodeBlocks(tpl.content);
   return tpl.content;
+}
+
+// After sanitization, wrap each <pre> in .code-block with a copy button.
+// The button is created by our own code (never by parsed markdown), so
+// nothing slips past the sanitizer; clicks route through the msgs
+// delegate, which copies the block's text content.
+function wrapCodeBlocks(root) {
+  for (const pre of [...root.querySelectorAll("pre")]) {
+    const wrap = document.createElement("div");
+    wrap.className = "code-block";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "code-copy-btn";
+    btn.title = "Copiar código";
+    btn.setAttribute("aria-label", "Copiar bloco de código");
+    btn.textContent = "Copiar";
+    pre.replaceWith(wrap);
+    wrap.appendChild(pre);
+    wrap.appendChild(btn);
+  }
 }
 
 // ── Vault link preview ───────────────────────────────────────────────────
@@ -1056,11 +1077,87 @@ function renderMessage(item) {
   refs.body = el("div", "asst-body");
   refs.body.appendChild(renderMarkdownSafe(item.text));
   card.appendChild(refs.body);
+  if (!item.streaming) card.appendChild(renderMsgActions(item));
   wrap.appendChild(card);
   if (item.streaming) refs.body.appendChild(el("span", "caret"));
   if (item.note) wrap.appendChild(el("div", "note", item.note));
   if (item.error) wrap.appendChild(el("div", "err", item.error));
   return { wrap, refs };
+}
+
+// Web-parity action row for settled assistant messages. The panel has no
+// audio infrastructure, so no Speak here — Copy + Select only.
+function renderMsgActions(item) {
+  const footer = el("div", "asst-footer");
+  const select = el("button", "bubble-action-btn", "Selecionar");
+  select.title = "Selecionar parte do texto para copiar";
+  select.onclick = () => openTextSelect(item.text);
+  const copy = el("button", "bubble-action-btn", "Copiar");
+  copy.onclick = () => {
+    navigator.clipboard.writeText(item.text).then(() => {
+      copy.textContent = "Copiado ✓";
+      setTimeout(() => { copy.textContent = "Copiar"; }, 1200);
+    });
+  };
+  footer.appendChild(select);
+  footer.appendChild(copy);
+  return footer;
+}
+
+// Raw-text selection popup: highlight any portion in the read-only
+// textarea and copy just that, or take the whole message. Same overlay
+// pattern as the error-detail popup (Escape + backdrop close).
+function openTextSelect(text) {
+  const overlay = el("div", "nx-overlay text-overlay");
+  const dlg = el("div", "nx-dlg text-dlg");
+  overlay.appendChild(dlg);
+  const close = () => {
+    overlay.remove();
+    document.removeEventListener("keydown", onKey);
+  };
+  const onKey = (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    }
+  };
+  document.addEventListener("keydown", onKey);
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) close();
+  });
+  const ta = document.createElement("textarea");
+  ta.className = "text-select-area";
+  ta.readOnly = true;
+  ta.spellcheck = false;
+  ta.value = text;
+  const flash = (btn, label) => {
+    btn.textContent = "Copiado ✓";
+    setTimeout(() => { btn.textContent = label; }, 1200);
+  };
+  const copySel = el("button", null, "Copiar seleção");
+  copySel.onclick = () => {
+    const picked = ta.value.slice(ta.selectionStart, ta.selectionEnd);
+    if (!picked) return;
+    navigator.clipboard.writeText(picked).then(() => flash(copySel, "Copiar seleção"));
+  };
+  const copyAll = el("button", null, "Copiar tudo");
+  copyAll.onclick = () => {
+    ta.select();
+    navigator.clipboard.writeText(text).then(() => flash(copyAll, "Copiar tudo"));
+  };
+  const bClose = el("button", null, "Fechar");
+  bClose.onclick = close;
+  const header = el("div", "err-header");
+  header.appendChild(el("span", "err-title", "Selecionar texto"));
+  const actions = el("div", "vp-actions");
+  actions.appendChild(copySel);
+  actions.appendChild(copyAll);
+  actions.appendChild(bClose);
+  header.appendChild(actions);
+  dlg.appendChild(header);
+  dlg.appendChild(ta);
+  document.body.appendChild(overlay);
 }
 
 function renderAll() {
@@ -1071,6 +1168,11 @@ function renderAll() {
     if (item.streaming) chat.refs = refs;
     els.msgs.appendChild(wrap);
   }
+  // Web's rollback-undo-row parity: only on a settled, non-empty
+  // transcript with a real session.
+  if (!chat.streaming && chat.messages.length && state.sessionId) {
+    els.msgs.appendChild(renderUndoRow());
+  }
   if (chat.pendingHitl) els.msgs.appendChild(renderHitl(chat.pendingHitl));
   if (pendingPage && pendingPage.state === "confirm") {
     // Allow/Deny card. The "running" state is covered by the activity
@@ -1078,6 +1180,57 @@ function renderAll() {
     els.msgs.appendChild(renderPageConfirm(pendingPage));
   }
   scrollDown();
+}
+
+// Two-step inline confirm (click → "confirma?" for 3s → click = undo):
+// the panel has no generic modal, and a second click is faster to read
+// than a dialog at side-panel size.
+function renderUndoRow() {
+  const row = el("div", "undo-row");
+  const btn = el("button", "undo-btn", "↺ Desfazer último turno");
+  btn.title = "Remove a última resposta e a sua mensagem; o texto volta na caixa de entrada";
+  const reset = () => {
+    delete btn.dataset.confirming;
+    btn.classList.remove("confirming");
+    btn.textContent = "↺ Desfazer último turno";
+  };
+  btn.onclick = () => {
+    if (!btn.dataset.confirming) {
+      btn.dataset.confirming = "1";
+      btn.classList.add("confirming");
+      btn.textContent = "Confirma? Clique de novo";
+      setTimeout(() => {
+        if (btn.isConnected) reset();
+      }, 3000);
+      return;
+    }
+    reset();
+    void undoLastTurn();
+  };
+  row.appendChild(btn);
+  return row;
+}
+
+async function undoLastTurn() {
+  if (chat.streaming || !state.sessionId) return;
+  let res;
+  try {
+    res = await fetch(`${apiBase()}/sessions/${state.sessionId}/messages/last`, { method: "DELETE" });
+  } catch (_) {
+    status("undo failed: network");
+    return;
+  }
+  if (!res.ok) {
+    status(`undo failed: HTTP ${res.status}`);
+    return;
+  }
+  const out = await res.json();
+  if (out.removed_user_content) {
+    els.input.value = out.removed_user_content;
+    els.input.focus();
+    els.input.setSelectionRange(els.input.value.length, els.input.value.length);
+  }
+  await loadHistory();
 }
 
 function scrollDown() {
@@ -2659,8 +2812,20 @@ async function init() {
     else closeModelPop();
   });
   // vault:// links (and .vp-backlink buttons inside the preview) open the
-  // in-panel preview popup instead of navigating.
+  // in-panel preview popup instead of navigating. Code-block copy buttons
+  // (injected post-sanitize by wrapCodeBlocks) copy the block's text.
   els.msgs.addEventListener("click", (e) => {
+    const copyBtn = e.target.closest(".code-copy-btn");
+    if (copyBtn) {
+      const pre = copyBtn.parentElement && copyBtn.parentElement.querySelector("pre");
+      const text = pre ? pre.textContent : "";
+      if (!text) return;
+      navigator.clipboard.writeText(text).then(() => {
+        copyBtn.textContent = "Copiado ✓";
+        setTimeout(() => { copyBtn.textContent = "Copiar"; }, 1200);
+      });
+      return;
+    }
     const link = e.target.closest("a.vault-link, .vp-backlink");
     if (!link) return;
     e.preventDefault();

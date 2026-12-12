@@ -255,7 +255,8 @@ struct ChatMessage: Codable, Identifiable, Equatable {
     var toolCalls: [ToolCallInfo]?
     var toolCallId: String?
     var createdAt: String?
-    var feedback: Int?
+    /// Thumbs feedback as the server stores it: "up" | "down" | nil.
+    var feedback: String?
     var pinned: Bool?
     var bot: BotAttribution?
 
@@ -282,7 +283,7 @@ struct ChatMessage: Codable, Identifiable, Equatable {
         toolCalls = try c.decodeIfPresent([ToolCallInfo].self, forKey: .toolCalls)
         toolCallId = try c.decodeIfPresent(String.self, forKey: .toolCallId)
         createdAt = Lenient.isoString(c, .createdAt)
-        feedback = Lenient.intValue(c, .feedback)
+        feedback = Lenient.stringValue(c, .feedback)
         pinned = Lenient.boolValue(c, .pinned)
         bot = try c.decodeIfPresent(BotAttribution.self, forKey: .bot)
     }
@@ -312,7 +313,7 @@ struct ChatMessage: Codable, Identifiable, Equatable {
         toolCalls: [ToolCallInfo]? = nil,
         toolCallId: String? = nil,
         createdAt: String? = nil,
-        feedback: Int? = nil,
+        feedback: String? = nil,
         pinned: Bool? = nil,
         bot: BotAttribution? = nil
     ) {
