@@ -138,6 +138,13 @@ async def _startup_local_llm(mutable_state: dict[str, Any], agent: Any) -> None:
 
 
 async def _startup_ocr() -> None:
+    import os
+
+    if os.environ.get("NEXUS_DISABLE_OCR"):
+        # Embedded/headless boot (server workers, containers): skip the
+        # chandra-ocr GGUF download + local server — GBs per worker home.
+        log.info("[ocr_server] disabled via NEXUS_DISABLE_OCR")
+        return
     try:
         from ..ocr_server import (
             cleanup_config_entries,
@@ -238,6 +245,10 @@ async def _startup_graphrag(graphrag_cfg: Any, nexus_cfg: Any) -> None:
             log.exception("GraphRAG initialization failed")
 
         async def _prefetch_builtin() -> None:
+            import os as _os_warm
+
+            if _os_warm.environ.get("NEXUS_HEADLESS_BOOT"):
+                return  # boot de worker: sem warmup que baixa modelo no boot
             try:
                 from ..agent.builtin_embedder import get_builtin_embedder
                 await get_builtin_embedder().embed(["__warmup__"])
@@ -248,8 +259,13 @@ async def _startup_graphrag(graphrag_cfg: Any, nexus_cfg: Any) -> None:
         asyncio.create_task(_prefetch_builtin())
 
         try:
-            from ..tts.voice_setup import bootstrap_default_voices
-            asyncio.create_task(bootstrap_default_voices())
+            import os as _os_prefetch
+
+            if not _os_prefetch.environ.get("NEXUS_HEADLESS_BOOT"):
+                from ..tts.voice_setup import bootstrap_default_voices
+                asyncio.create_task(bootstrap_default_voices())
+            else:
+                log.info("[startup] piper voice prefetch skipped (NEXUS_HEADLESS_BOOT)")
         except Exception:
             log.warning("[startup] piper voice prefetch failed", exc_info=True)
 

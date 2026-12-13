@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -70,6 +71,15 @@ def ensure_venv(
 
     Returns the path to the venv's ``python3`` binary.
     """
+    if os.environ.get("NEXUS_SKILLS_SKIP_VENV") == "1":
+        # Embedded/headless boot (server workers, containers): no venv
+        # creation at seed/sync time and no `uv pip install` on boot.
+        # Invocations that need the venv fail with a clear error instead of
+        # hanging the process on a network install.
+        raise RuntimeError(
+            f"skill venvs are disabled in this process (NEXUS_SKILLS_SKIP_VENV=1): {skill_name}"
+        )
+
     req_file = _requirements_file(skill_dir)
     if not req_file.is_file():
         raise FileNotFoundError(

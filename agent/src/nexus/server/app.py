@@ -104,8 +104,11 @@ class LoopbackOrTokenMiddleware(BaseHTTPMiddleware):
 
     async def dispatch(self, request: Request, call_next):
         path = request.url.path
-        client_host = request.client.host if request.client else ""
-        is_loopback = client_host in ("127.0.0.1", "::1", "localhost")
+        # No remote address = local transport (Unix domain socket / inherited
+        # fd): there is no network peer at all, so the request is local by
+        # construction — same trust level as loopback TCP.
+        client_host = request.client.host if request.client else "127.0.0.1"
+        is_loopback = client_host in ("127.0.0.1", "::1", "localhost", "")
         proxied = _is_proxied(request)
 
         # Tripwire: proxied traffic is refused outright. A funnel or any other
