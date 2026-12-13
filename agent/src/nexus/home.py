@@ -47,6 +47,10 @@ def sessions_db() -> Path:
     return _base() / "sessions.sqlite"
 
 
+def routing_costs_db() -> Path:
+    return _base() / "routing_costs.db"
+
+
 def skills_dir() -> Path:
     return _base() / "skills"
 

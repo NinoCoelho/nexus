@@ -727,43 +727,79 @@ async def turn_stream(
 async def chat_respond(
     session_id: str,
     body: RespondPayload,
+    a: Agent = Depends(get_agent),
     store: SessionStore = Depends(get_sessions),
 ) -> None:
-    """Resolve a pending ``ask_user`` request. 404 when the request
-    is unknown — most commonly because it timed out or the session
-    was reset before the user clicked through.
+    """Resolve a pending ``ask_user`` request — the single answer
+    chokepoint for every surface (web bell, Chrome panel, iOS, push).
 
-    For requests that have *parked* (the agent ended the turn waiting
-    for an async answer), this endpoint returns 409 with the parked
-    request id; the UI must resume via
-    ``POST /chat/{session_id}/hitl/{request_id}/answer``.
+    * **live** request (a turn is still waiting on the broker future):
+      resolves it; the turn continues on the caller's original stream.
+    * **parked** request (the turn already ended): the answer is recorded
+      server-side and the resume runs as a detached task — deltas fan out
+      on the session bus, persistence and the terminal ``turn_settled``
+      marker included. Clients need no park-state machine: one POST,
+      204, continuation arrives via the session bus/reconnect stream.
+    * **already answered**: idempotent 204.
+    * **expired/cancelled/corrupt snapshot**: 409 with the reason.
+    * unknown request: 404.
     """
-    parked = store.get_hitl_pending(body.request_id)
-    if parked is not None and parked.get("status") == "parked":
+    row = store.get_hitl_pending(body.request_id)
+    row_status = row.get("status") if row is not None else None
+
+    if row_status == "parked":
+        from ..services.hitl_resume import (
+            prepare_parked_resume,
+            start_detached_resume,
+        )
+
+        try:
+            prepared = await prepare_parked_resume(
+                store,
+                session_id=session_id,
+                request_id=body.request_id,
+                raw_answer=body.answer,
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"reason": "unresumable", "message": str(exc)},
+            ) from exc
+        if prepared is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"no parked request {body.request_id!r}",
+            )
+        if not prepared.duplicate:
+            start_detached_resume(a, store, prepared, task_registry=_inflight_turns)
+        return
+
+    resolved = store.resolve_pending(session_id, body.request_id, body.answer)
+    if resolved:
+        return
+    if row_status == "answered":
+        # First answer already recorded (e.g. via the /hitl answer route
+        # or another surface) — idempotent success.
+        return
+    if row_status in ("expired", "cancelled"):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
-                "reason": "parked",
+                "reason": row_status,
                 "request_id": body.request_id,
-                "session_id": parked.get("session_id"),
                 "message": (
-                    "request is parked; answer via "
-                    f"/chat/{parked.get('session_id')}/hitl/"
-                    f"{body.request_id}/answer to resume the turn"
+                    f"request is {row_status}; it cannot be answered — "
+                    "ask the agent again"
                 ),
             },
         )
-    resolved = store.resolve_pending(
-        session_id, body.request_id, body.answer
+    raise HTTPException(
+        status_code=status.HTTP_404_NOT_FOUND,
+        detail=(
+            f"no pending request {body.request_id!r} on session "
+            f"{session_id!r} (timed out or already resolved)"
+        ),
     )
-    if not resolved:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=(
-                f"no pending request {body.request_id!r} on session "
-                f"{session_id!r} (timed out or already resolved)"
-            ),
-        )
 
 
 @router.post("/chat/{session_id}/hitl/{request_id}/answer")

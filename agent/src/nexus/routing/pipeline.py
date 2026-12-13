@@ -203,9 +203,9 @@ def _select(
     tracker: CostTracker | None = None
     if cfg.routing.auto.budget_usd > 0:
         try:
-            from ..home import home_dir
+            from ..home import routing_costs_db
 
-            tracker = CostTracker(home_dir() / "routing_costs.db")
+            tracker = CostTracker(routing_costs_db())
         except Exception:
             tracker = None
 

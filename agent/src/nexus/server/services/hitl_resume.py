@@ -47,6 +47,15 @@ class PreparedResume:
     # duplicate path returns it to the client verbatim.
     answer_json: str | None
     duplicate: bool
+    # The ask_user prompt, for the synthetic user message used when the
+    # history diverged between park and answer (see _merge_diverged_resume).
+    prompt: str = ""
+    # Number of loom messages in the parked snapshot: the resume turn's
+    # final message list starts with exactly these.
+    snapshot_len: int = 0
+    # Session-history length the parking turn persisted (from the row).
+    # ``None`` on rows parked by older builds → replace behaviour.
+    parked_store_len: int | None = None
 
 
 async def prepare_parked_resume(
@@ -72,6 +81,28 @@ async def prepare_parked_resume(
             f"{row.get('session_id')!r}, not {session_id!r}"
         )
 
+    # Unresumable park: the snapshot never got backfilled (crash between
+    # the row persist and the translator backfill). Cancel cleanly and
+    # notify instead of marking the answer onto a row nobody can resume —
+    # that would silently swallow the user's answer.
+    try:
+        snapshot: Any = json.loads(row.get("parked_messages_json") or "[]")
+    except json.JSONDecodeError:
+        snapshot = []
+    if not isinstance(snapshot, list) or not snapshot:
+        store.cancel_hitl_pending(request_id, reason="corrupt_snapshot")
+        store.publish(
+            session_id,
+            SessionEvent(
+                kind="user_request_cancelled",
+                data={"request_id": request_id, "reason": "corrupt_snapshot"},
+            ),
+        )
+        raise ValueError(
+            f"parked request {request_id!r} has no resumable snapshot — "
+            "it was cancelled; ask the agent again"
+        )
+
     decoded: Any = raw_answer
     if isinstance(raw_answer, str):
         try:
@@ -88,6 +119,9 @@ async def prepare_parked_resume(
         decoded=decoded,
         answer_json=answered.get("answer_json"),
         duplicate=bool(answered.get("already_answered")),
+        prompt=str(row.get("prompt") or ""),
+        snapshot_len=len(snapshot),
+        parked_store_len=row.get("parked_store_len"),
     )
 
 
@@ -103,6 +137,47 @@ def _publish_bus_error(store: SessionStore, session_id: str, detail: str) -> Non
         )
     except Exception:  # noqa: BLE001
         log.exception("hitl resume: bus error publish failed")
+
+
+def _merge_diverged_resume(
+    pre_turn_history: list[Any],
+    prepared: "PreparedResume",
+    final_messages: list[Any],
+) -> list[Any] | None:
+    """Append the resumed continuation onto the *current* history.
+
+    When turns ran between the park and the answer, replacing the history
+    with the resumed snapshot branch would silently drop the interleaved
+    messages. Instead: keep the current history and append (1) a synthetic
+    user message carrying the prompt + answer, (2) the continuation
+    messages produced after the parked snapshot.
+
+    Returns ``None`` when there is nothing safely appendable (caller falls
+    back to the plain persist path).
+    """
+    from ...agent.llm import ChatMessage, Role
+
+    if len(final_messages) < prepared.snapshot_len:
+        return None
+    continuation = list(final_messages[prepared.snapshot_len:])
+    if not continuation:
+        return None
+    # The continuation starts with the TOOL message answering the parked
+    # tool call — its matching ASSISTANT tool_call lives only in the
+    # snapshot branch, not in the current history. Drop it: the synthetic
+    # user message carries the same information for future turns.
+    first = continuation[0]
+    if getattr(getattr(first, "role", None), "value", None) == "tool":
+        continuation = continuation[1:]
+    if not continuation:
+        return None
+    answer_text = prepared.answer_json if prepared.answer_json else json.dumps(
+        prepared.decoded, ensure_ascii=False
+    )
+    synthetic = f'(resposta ao pedido pendente "{prepared.prompt}"): {answer_text}'
+    return list(pre_turn_history) + [
+        ChatMessage(role=Role.USER, content=synthetic)
+    ] + continuation
 
 
 async def drive_parked_resume(
@@ -143,6 +218,14 @@ async def drive_parked_resume(
     sess = store.get(session_id)
     if sess is not None:
         pre_turn_history = list(sess.history)
+
+    # Divergence: turns that ran between the park and the answer grew the
+    # session history past what the parking turn persisted. The resumed
+    # snapshot branch must then be APPENDED, never replace those messages.
+    diverged = (
+        prepared.parked_store_len is not None
+        and len(pre_turn_history) > prepared.parked_store_len
+    )
 
     try:
         try:
@@ -207,10 +290,19 @@ async def drive_parked_resume(
             _publish_bus_error(store, session_id, detail)
     finally:
         try:
+            persist_messages = acc.final_messages
+            if diverged and persist_messages:
+                merged = _merge_diverged_resume(
+                    pre_turn_history, prepared, persist_messages,
+                )
+                if merged is not None:
+                    # Append semantics: replace with current-history +
+                    # continuation so the interleaved turns survive.
+                    persist_messages = merged
             persist_stream_turn(
                 store=store,
                 session_id=session_id,
-                final_messages=acc.final_messages,
+                final_messages=persist_messages,
                 pre_turn_history=pre_turn_history,
                 user_message="",
                 accumulated_text=acc.accumulated_text,
@@ -254,3 +346,35 @@ async def drive_parked_resume(
             )
         except Exception:  # noqa: BLE001
             log.exception("hitl resume: turn_settled publish failed")
+
+
+def start_detached_resume(
+    agent: Any,
+    store: SessionStore,
+    prepared: PreparedResume,
+    *,
+    task_registry: dict[str, asyncio.Task[Any]] | None = None,
+) -> asyncio.Task[None]:
+    """Drive :func:`drive_parked_resume` as a detached background task.
+
+    This is what makes ``POST /chat/{sid}/respond`` the single answer
+    chokepoint: any surface (web bell, Chrome panel, iOS, push handler)
+    POSTs once and gets 204, while the resumed turn runs server-side —
+    deltas fan out on the session bus via the shared service's ``_trace``
+    hook, and persistence plus the terminal ``turn_settled`` marker run
+    inside the generator's cleanup. No client needs a park-state machine.
+    """
+    async def _run() -> None:
+        gen = drive_parked_resume(
+            agent, store, prepared, task_registry=task_registry,
+        )
+        try:
+            async for _event in gen:
+                pass  # SSE frames are for HTTP consumers; the bus already
+                # carries everything subscribers need.
+        finally:
+            await gen.aclose()
+
+    return asyncio.create_task(
+        _run(), name=f"hitl-resume-{prepared.session_id[:8]}",
+    )

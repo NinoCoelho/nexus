@@ -100,6 +100,7 @@ def _row_to_pending_dict(r: Any) -> dict[str, Any]:
         "status": r[15],
         "answered_at": r[16],
         "answer_json": r[17],
+        "parked_store_len": r[18],
     }
 
 
@@ -434,16 +435,22 @@ class PubSubMixin:
         parked_messages_json: str,
         *,
         model_id: str | None = None,
+        parked_store_len: int | None = None,
     ) -> bool:
         """Backfill the snapshot once the agent façade has assembled it.
+
+        ``parked_store_len`` records how many session-history messages the
+        parking turn persisted, so the resume can detect interleaved turns
+        (see ``hitl_resume.drive_parked_resume``).
 
         Returns False if the row is missing or already resolved.
         """
         cur = self._hitl_db().execute(
             "UPDATE hitl_pending SET parked_messages_json = ?, "
-            "       model_id = COALESCE(?, model_id) "
+            "       model_id = COALESCE(?, model_id), "
+            "       parked_store_len = COALESCE(?, parked_store_len) "
             "WHERE request_id = ? AND status = 'parked'",
-            (parked_messages_json, model_id, request_id),
+            (parked_messages_json, model_id, parked_store_len, request_id),
         )
         self._hitl_db().commit()
         return (cur.rowcount or 0) > 0
@@ -454,7 +461,7 @@ class PubSubMixin:
             "       choices_json, fields_json, form_title, form_description, "
             "       \"default\", timeout_seconds, deadline_at, created_at, "
             "       parked_messages_json, model_id, status, "
-            "       answered_at, answer_json "
+            "       answered_at, answer_json, parked_store_len "
             "FROM hitl_pending WHERE request_id = ?",
             (request_id,),
         ).fetchone()
@@ -471,7 +478,7 @@ class PubSubMixin:
                 "       choices_json, fields_json, form_title, form_description, "
                 "       \"default\", timeout_seconds, deadline_at, created_at, "
                 "       parked_messages_json, model_id, status, "
-                "       answered_at, answer_json "
+                "       answered_at, answer_json, parked_store_len "
                 "FROM hitl_pending "
                 "WHERE session_id = ? AND status = 'parked' AND kind = ? "
                 "ORDER BY created_at ASC",
@@ -483,7 +490,7 @@ class PubSubMixin:
                 "       choices_json, fields_json, form_title, form_description, "
                 "       \"default\", timeout_seconds, deadline_at, created_at, "
                 "       parked_messages_json, model_id, status, "
-                "       answered_at, answer_json "
+                "       answered_at, answer_json, parked_store_len "
                 "FROM hitl_pending "
                 "WHERE session_id = ? AND status = 'parked' "
                 "ORDER BY created_at ASC",
@@ -497,7 +504,7 @@ class PubSubMixin:
             "       choices_json, fields_json, form_title, form_description, "
             "       \"default\", timeout_seconds, deadline_at, created_at, "
             "       parked_messages_json, model_id, status, "
-            "       answered_at, answer_json "
+            "       answered_at, answer_json, parked_store_len "
             "FROM hitl_pending WHERE status = 'parked' "
             "ORDER BY created_at ASC"
         ).fetchall()

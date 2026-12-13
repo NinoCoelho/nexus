@@ -65,12 +65,14 @@ class _RecordingSessions:
         parked_messages_json: str,
         *,
         model_id: str | None = None,
+        parked_store_len: int | None = None,
     ) -> bool:
         self.snapshot_calls.append(
             {
                 "request_id": request_id,
                 "parked_messages_json": parked_messages_json,
                 "model_id": model_id,
+                "parked_store_len": parked_store_len,
             }
         )
         return True
@@ -169,6 +171,7 @@ async def test_parked_sentinel_ends_turn_and_persists_snapshot(tmp_path: Path) -
     call = sessions.snapshot_calls[0]
     assert call["request_id"] == rid
     snapshot = json.loads(call["parked_messages_json"])
+    assert isinstance(call["parked_store_len"], int) and call["parked_store_len"] >= 1
     # The parked snapshot must NOT include the sentinel TOOL message — only
     # the user message + the assistant message that issued the tool_call.
     roles = [m.get("role") for m in snapshot]

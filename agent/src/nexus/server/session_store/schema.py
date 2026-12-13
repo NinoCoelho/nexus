@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS hitl_pending (
     deadline_at          TEXT,
     created_at           TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     parked_messages_json TEXT NOT NULL DEFAULT '[]',
+    parked_store_len     INTEGER,
     model_id             TEXT,
     status               TEXT NOT NULL DEFAULT 'parked',
     answered_at          TEXT,
@@ -200,6 +201,25 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 CREATE INDEX IF NOT EXISTS projects_updated_idx ON projects(updated_at DESC);
 """
+
+
+def _ensure_hitl_columns(db) -> None:
+    """Add ``parked_store_len`` to ``hitl_pending`` (idempotent).
+
+    Records how many session-history messages the parking turn persisted
+    (``history + user + partial assistant``, no tool calls). ``drive_parked_resume``
+    compares it against the live history to detect turns that ran between
+    the park and the answer, and appends the continuation instead of
+    replacing the history with the stale parked snapshot (which would
+    silently drop the interleaved turns). ``NULL`` on rows parked by older
+    builds — those keep the pre-existing replace behaviour.
+    """
+    cols = {r[1] for r in db.execute("PRAGMA table_info(hitl_pending)").fetchall()}
+    if not cols:
+        return
+    if "parked_store_len" not in cols:
+        db.execute("ALTER TABLE hitl_pending ADD COLUMN parked_store_len INTEGER")
+        db.commit()
 
 
 def _ensure_feedback_pinned_column(db) -> None:
@@ -430,6 +450,7 @@ def init_fts(loom_store: LoomSessionStore) -> None:
     # created here so sweeps and searches never race its creation).
     db.executescript(_ARCHIVE_PARTS_SCHEMA)
     _ensure_feedback_pinned_column(db)
+    _ensure_hitl_columns(db)
     _ensure_subagent_columns(db)
     _ensure_project_column(db)
     _ensure_session_archive_columns(db)

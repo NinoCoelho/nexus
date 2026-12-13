@@ -35,6 +35,11 @@ def _park(store: SessionStore, sid: str, request_id: str = "req1") -> None:
         default=None,
         timeout_seconds=300,
     )
+    # The translator backfills the snapshot before the parking turn ends;
+    # prepare_parked_resume now refuses to answer a snapshot-less row.
+    store.update_hitl_pending_snapshot(
+        request_id, json.dumps([{"role": "user", "content": "hi"}])
+    )
 
 
 class FakeAgent:

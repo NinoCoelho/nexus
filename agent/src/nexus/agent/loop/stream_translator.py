@@ -230,11 +230,28 @@ class StreamTranslator:
         parked_request_id = parse_parked_sentinel(result_text)
         if parked_request_id:
             snapshot_dump = [m.model_dump() for m in self.working_messages]
+            persisted_messages = (
+                self._history_snapshot
+                + [ChatMessage(role=Role.USER, content=self._user_msg_content)]
+                + (
+                    [ChatMessage(
+                        role=Role.ASSISTANT,
+                        content=self.full_text,
+                        reasoning_content=(
+                            getattr(self._adapter, "_last_reasoning_content", None)
+                            if self._adapter else None
+                        ),
+                    )]
+                    if self.full_text
+                    else []
+                )
+            )
             if self._sessions is not None:
                 try:
                     self._sessions.update_hitl_pending_snapshot(
                         parked_request_id,
                         json.dumps(snapshot_dump, ensure_ascii=False),
+                        parked_store_len=len(persisted_messages),
                     )
                 except Exception:  # noqa: BLE001
                     log.exception(
@@ -252,22 +269,6 @@ class StreamTranslator:
                 "request_id": parked_request_id,
                 "session_id": self._session_id,
             })
-            persisted_messages = (
-                self._history_snapshot
-                + [ChatMessage(role=Role.USER, content=self._user_msg_content)]
-                + (
-                    [ChatMessage(
-                        role=Role.ASSISTANT,
-                        content=self.full_text,
-                        reasoning_content=(
-                            getattr(self._adapter, "_last_reasoning_content", None)
-                            if self._adapter else None
-                        ),
-                    )]
-                    if self.full_text
-                    else []
-                )
-            )
             out.append({
                 "type": "done",
                 "session_id": self._session_id,

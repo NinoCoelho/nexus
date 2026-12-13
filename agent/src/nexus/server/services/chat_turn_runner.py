@@ -490,9 +490,9 @@ class ChatTurnRunner:
                     # Record cost for model routing analytics
                     try:
                         from ...routing import CostTracker
-                        from ...home import home_dir
+                        from ...home import routing_costs_db
 
-                        cost_db = home_dir() / "routing_costs.db"
+                        cost_db = routing_costs_db()
                         tracker = CostTracker(cost_db)
                         tracker.record_usage(
                             session_id=self.session_id,
