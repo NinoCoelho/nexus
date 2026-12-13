@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Smartphone } from "lucide-react";
+import QRCode from "qrcode";
 import { getPairingInfo, rotatePairingToken, type PairingInfo } from "../../api/pairing";
 import { useToast } from "../../toast/ToastProvider";
 import { useAuthState } from "../AuthGate";
@@ -22,6 +23,7 @@ export default function PairingSection() {
   const [error, setError] = useState<string | null>(null);
   const [revealToken, setRevealToken] = useState(false);
   const [rotateOpen, setRotateOpen] = useState(false);
+  const [qrFailed, setQrFailed] = useState(false);
   const qrCanvasRef = useRef<HTMLCanvasElement>(null);
 
   const refresh = useCallback(async () => {
@@ -39,21 +41,22 @@ export default function PairingSection() {
 
   // QR encodes the deep link (not a URL the camera would open as a page) —
   // scanning it with the iOS camera launches the Nexus app directly into
-  // its pairing confirm screen.
+  // its pairing confirm screen. Static import: the dynamic one landed in
+  // a merged Rollup chunk whose .default wasn't the qrcode module, and
+  // the failure was swallowed into the console — a silently blank square.
   useEffect(() => {
     const link = info?.deep_link;
     const canvas = qrCanvasRef.current;
     if (!link || !canvas) return;
     let cancelled = false;
-    (async () => {
-      try {
-        const QR = (await import("qrcode")).default;
-        if (cancelled) return;
-        await QR.toCanvas(canvas, link, { width: 200, margin: 1 });
-      } catch (e) {
+    QRCode.toCanvas(canvas, link, { width: 200, margin: 1 })
+      .then(() => {
+        if (!cancelled) setQrFailed(false);
+      })
+      .catch((e) => {
         console.warn("QR render failed", e);
-      }
-    })();
+        if (!cancelled) setQrFailed(true);
+      });
     return () => {
       cancelled = true;
     };
@@ -132,6 +135,12 @@ export default function PairingSection() {
                 ref={qrCanvasRef}
                 style={{ background: "var(--bg-panel)", borderRadius: 4, flexShrink: 0 }}
               />
+              {qrFailed && (
+                <p className="settings-error" style={{ flex: 1 }}>
+                  QR render failed — use <strong>Copy link</strong> below and open it on the
+                  phone, or scan from the terminal (<code>nexus pair</code>).
+                </p>
+              )}
               <div
                 style={{
                   display: "flex",
