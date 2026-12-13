@@ -15,9 +15,9 @@ def daemon_start(
 ) -> None:
     """Start the Nexus daemon.
 
-    Always binds to 127.0.0.1. Remote access is exposed only via
-    ``nexus tunnel start`` (or any local-client tunnel like cloudflared /
-    tailscale), which keeps the auth flow as the single path of exposure.
+    Always binds to 127.0.0.1. Remote access is the direct tailnet bind
+    (``[server].bind = "tailscale"``) authenticated by the pairing token —
+    there is no tunnel/proxy sharing path.
     """
     from ..daemon import daemon_manager
     if no_frontend:

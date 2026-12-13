@@ -1,8 +1,8 @@
 """HTTP bind-host resolution — loopback by default, tailnet opt-in.
 
-Historically the server always bound ``127.0.0.1`` and exposure happened
-only through tunnels. ``[server].bind`` (or ``nexus serve --bind``) adds one
-sanctioned direct-access mode: ``"tailscale"`` binds *only* the machine's
+The server binds ``127.0.0.1`` by default. ``[server].bind`` (or
+``nexus serve --bind``) adds one sanctioned direct-access mode:
+``"tailscale"`` binds *only* the machine's
 Tailscale IPv4 (100.64.0.0/10), so the listener is unreachable from the LAN
 or the public internet — only from authenticated tailnet devices, which then
 still have to present the pairing token (see :mod:`nexus.pairing` and
@@ -10,8 +10,8 @@ still have to present the pairing token (see :mod:`nexus.pairing` and
 
 Resolution order for ``"tailscale"``:
 
-1. ``tailscale ip -4`` through the CLI discovery already used by the tunnel
-   provider (authoritative, cross-platform, handles macOS GUI installs).
+1. ``tailscale ip -4`` via the CLI discovery in :mod:`nexus.tailscale_cli`
+   (authoritative, cross-platform, handles macOS GUI installs).
 2. Interface-scan fallback (macOS/Linux): parse ``ifconfig`` / ``ip addr``
    for an address inside 100.64.0.0/10 — covers tailscaled running without
    an accessible CLI on PATH.
@@ -48,7 +48,7 @@ def resolve_bind_hosts(spec: str = "loopback") -> list[str]:
     """Bind hosts for a spec — **loopback is always included**.
 
     The app's own ecosystem (bundled web UI, `nexus pair`, the Chrome
-    extension, tunnel manager) talks to `localhost:<port>`; a tailnet-only
+    extension) talks to `localhost:<port>`; a tailnet-only
     bind would sever it. So: ``"loopback"`` → just loopback (the historical
     single listener, byte-identical behavior); ``"tailscale"`` / an explicit
     IP → loopback **plus** that address, served by the same app on the same
@@ -106,10 +106,10 @@ def is_loopback_spec(spec: str) -> bool:
 
 
 def _tailscale_cli_ipv4() -> str | None:
-    """``tailscale ip -4`` via the tunnel provider's CLI discovery."""
-    from ..tunnel import tailscale_provider
+    """``tailscale ip -4`` via :mod:`nexus.tailscale_cli` discovery."""
+    from .. import tailscale_cli
 
-    binary = tailscale_provider.find_binary()
+    binary = tailscale_cli.find_binary()
     if binary is None:
         return None
     try:
@@ -193,9 +193,9 @@ def tailscale_serve_host(port: int) -> str | None:
     """
     import re as _re
 
-    from ..tunnel import tailscale_provider
+    from .. import tailscale_cli
 
-    binary = tailscale_provider.find_binary()
+    binary = tailscale_cli.find_binary()
     if binary is None:
         return None
     try:

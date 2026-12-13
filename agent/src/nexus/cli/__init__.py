@@ -20,7 +20,6 @@ from .sessions_cmd import sessions_app
 from .skills_cmd import skills_app
 from .table_cli import table_app
 from .trajectories_cmd import trajectories_app
-from .tunnel_cmd import tunnel_app
 from .vault_cmd import vault_app
 
 app = typer.Typer(help="Nexus agent CLI", no_args_is_help=True)
@@ -36,7 +35,6 @@ app.add_typer(daemon_app, name="daemon")
 app.add_typer(trajectories_app, name="trajectories")
 app.add_typer(graphrag_app, name="graphrag")
 app.add_typer(backup_app, name="backup")
-app.add_typer(tunnel_app, name="tunnel")
 app.add_typer(chrome_app, name="chrome")
 app.add_typer(bots_app, name="bots")
 app.add_typer(skill_app, name="skill")

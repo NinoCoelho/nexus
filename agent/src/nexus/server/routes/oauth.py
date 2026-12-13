@@ -20,7 +20,7 @@ by a session id we generate. Each entry has a 10-minute TTL; expired
 entries are reaped lazily on every request. The callback endpoint is
 loopback-only at the route level (the existing
 ``LoopbackOrTokenMiddleware`` already gates the rest), to prevent a
-malicious tunnel client from completing someone else's flow.
+malicious remote client from completing someone else's flow.
 
 Tokens land in ``secrets.toml`` via ``secrets.set_oauth(...)`` (PR 1).
 The wizard's apply step then sets ``oauth_token_ref`` on the
@@ -351,7 +351,7 @@ async def oauth_callback(
     app_state: dict[str, Any] = Depends(get_app_state),
 ) -> HTMLResponse:
     """OAuth redirect target. Loopback-only — same-host enforcement at the
-    route level prevents a tunnel client from completing someone else's flow.
+    route level prevents a remote client from completing someone else's flow.
     """
     client_host = request.client.host if request.client else ""
     if client_host not in ("127.0.0.1", "::1", "localhost"):

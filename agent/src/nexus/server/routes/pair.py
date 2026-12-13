@@ -9,8 +9,8 @@ Three endpoints, three auth surfaces:
 * ``POST /pair/rotate`` — loopback-only. Remints the token, revoking every
   previously paired device (lazy reload in the auth middleware — applies
   immediately, no restart).
-* ``GET  /status`` — any authenticated client (loopback bypass, pairing
-  token, or tunnel cookie). The native app's connect-time handshake:
+* ``GET  /status`` — any authenticated client (loopback bypass or pairing
+  token). The native app's connect-time handshake:
   confirms the token is valid and reports machine identity + capabilities.
   ``features.tts`` says whether the TTS pipeline (POST /tts/synthesize)
   is operational, so clients can hide the Speak option without probing.
@@ -84,7 +84,7 @@ def _advertised_endpoint(port: int) -> tuple[str, int, bool]:
 
 
 def _require_loopback(request: Request) -> None:
-    """403 if the request didn't come from the local machine (mirrors tunnel admin)."""
+    """403 if the request didn't come from the local machine."""
     client_host = request.client.host if request.client else ""
     if client_host not in ("127.0.0.1", "::1", "localhost"):
         raise HTTPException(status_code=403, detail="Pairing admin is loopback-only")

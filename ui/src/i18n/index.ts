@@ -18,7 +18,6 @@ import enSidebar from "./locales/en/sidebar.json";
 import enChat from "./locales/en/chat.json";
 import enVault from "./locales/en/vault.json";
 import enForms from "./locales/en/forms.json";
-import enTunnel from "./locales/en/tunnel.json";
 import enModels from "./locales/en/models.json";
 import enProviders from "./locales/en/providers.json";
 import enKanban from "./locales/en/kanban.json";
@@ -33,7 +32,6 @@ import ptSidebar from "./locales/pt-BR/sidebar.json";
 import ptChat from "./locales/pt-BR/chat.json";
 import ptVault from "./locales/pt-BR/vault.json";
 import ptForms from "./locales/pt-BR/forms.json";
-import ptTunnel from "./locales/pt-BR/tunnel.json";
 import ptModels from "./locales/pt-BR/models.json";
 import ptProviders from "./locales/pt-BR/providers.json";
 import ptKanban from "./locales/pt-BR/kanban.json";
@@ -58,7 +56,6 @@ void i18n
         chat: enChat,
         vault: enVault,
         forms: enForms,
-        tunnel: enTunnel,
         models: enModels,
         providers: enProviders,
         kanban: enKanban,
@@ -75,7 +72,6 @@ void i18n
         chat: ptChat,
         vault: ptVault,
         forms: ptForms,
-        tunnel: ptTunnel,
         models: ptModels,
         providers: ptProviders,
         kanban: ptKanban,
@@ -91,7 +87,7 @@ void i18n
     nonExplicitSupportedLngs: true, // "pt" → "pt-BR"
     ns: [
       "common", "settings", "sidebar",
-      "chat", "vault", "forms", "tunnel",
+      "chat", "vault", "forms",
       "models", "providers", "kanban", "calendar",
       "graph", "datatable", "notifications",
       "skillWizard",

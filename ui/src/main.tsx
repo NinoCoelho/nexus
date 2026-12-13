@@ -19,7 +19,6 @@ import "./mobile.css";
 import { ThemeProvider } from "./theme/ThemeContext";
 import { ToastProvider } from "./toast/ToastProvider";
 import { SplashScreen } from "./components/SplashScreen";
-import AuthGate from "./components/AuthGate";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("No #root element");
@@ -28,9 +27,7 @@ createRoot(root).render(
     <ThemeProvider>
       <ToastProvider>
         <SplashScreen />
-        <AuthGate>
-          <App />
-        </AuthGate>
+        <App />
       </ToastProvider>
     </ThemeProvider>
   </StrictMode>,

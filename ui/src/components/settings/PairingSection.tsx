@@ -3,7 +3,6 @@ import { Smartphone } from "lucide-react";
 import QRCode from "qrcode";
 import { getPairingInfo, rotatePairingToken, type PairingInfo } from "../../api/pairing";
 import { useToast } from "../../toast/ToastProvider";
-import { useAuthState } from "../AuthGate";
 import Modal from "../Modal";
 import SettingsSection from "./SettingsSection";
 
@@ -11,12 +10,10 @@ import SettingsSection from "./SettingsSection";
  * Native-app pairing (iOS client over the tailnet).
  *
  * Shows the QR the phone scans (a `nexus://pair` deep link carrying the
- * machine name, tailnet host, port and the pairing token). Loopback-only:
- * the section hides itself for tunnel-proxied sessions, matching the
- * route-level guard on /pair.
+ * machine name, tailnet host, port and the pairing token). The server is
+ * single-owner (loopback or tailnet bind), so the section always shows.
  */
 export default function PairingSection() {
-  const { proxied } = useAuthState();
   const toast = useToast();
   const [info, setInfo] = useState<PairingInfo | null>(null);
   const [busy, setBusy] = useState(false);
@@ -83,8 +80,6 @@ export default function PairingSection() {
       toast.error("Copy failed");
     }
   };
-
-  if (proxied) return null;
 
   const notBound = info?.host === "127.0.0.1";
 

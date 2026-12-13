@@ -7,7 +7,7 @@ Currently exposes:
   libsecret on Linux) under the service name ``"Claude Code-credentials"``,
   copy it into Nexus's secrets store as an OAuth bundle.
 
-Loopback-only at the route level: a tunnel client must never be able
+Loopback-only at the route level: a remote client must never be able
 to silently lift the user's local credentials.
 
 ToS note: the access token in this bundle is provisioned for use
@@ -51,8 +51,8 @@ _CODEX_CREDENTIAL_NAME = "OPENAI_CODEX_LOCAL"
 def _require_loopback(request: Request) -> None:
     """403 if the request didn't come from the local machine.
 
-    Local creds are by definition local — we never want a tunnel
-    client (even one that authenticated via cookie) to read them.
+    Local creds are by definition local — we never want a remote
+    client to read them.
     """
     client_host = request.client.host if request.client else ""
     if client_host not in ("127.0.0.1", "::1", "localhost"):

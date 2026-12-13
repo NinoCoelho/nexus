@@ -64,16 +64,6 @@ def _start_vault_cache_listener() -> asyncio.Task[None]:
     return asyncio.create_task(_vault_cache_listener())
 
 
-def _startup_tunnel_cleanup() -> None:
-    try:
-        from ..tunnel import cloudflared_provider
-        killed = cloudflared_provider.cleanup_orphans()
-        if killed:
-            log.info("cleaned up %d orphan cloudflared process(es) on startup", killed)
-    except Exception:
-        log.exception("cloudflared orphan cleanup failed")
-
-
 def _startup_vault_watcher(nexus_cfg: Any) -> None:
     if not getattr(nexus_cfg, "vault", None) or not nexus_cfg.vault.watch:
         return
@@ -771,7 +761,6 @@ def create_lifespan(state: dict[str, Any]):
         _setup_nexus_logging()
         _startup_event_bus()
         _vault_cache_task = _start_vault_cache_listener()
-        _startup_tunnel_cleanup()
         _startup_tmp_dir_sweep()
         _startup_vault_watcher(nexus_cfg)
         await _startup_local_llm(mutable_state, agent)

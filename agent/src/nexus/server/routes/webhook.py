@@ -103,10 +103,9 @@ def _generate_token() -> str:
 def _local_webhook_url(request: Request, token: str | None) -> str | None:
     """Absolute URL of the local receiver for a lane token.
 
-    ``request.base_url`` follows the host the client used, so behind a
-    tunnel it yields the public URL (the stable-public-URL role the
-    retired hosted broker used to play — ``tunnel start --provider
-    tailscale`` gives a stable one).
+    ``request.base_url`` follows the host the client used — the loopback
+    address (desktop) or the tailnet IP (server bound to the tailnet);
+    there is no public-URL path anymore.
     """
     if not token:
         return None

@@ -901,10 +901,11 @@ biggest hazard for a second client:
 
 **Auth is one global static bearer token.** `LoopbackOrTokenMiddleware`
 (`app.py:149-277`): loopback with no proxy headers passes unconditionally;
-tunnel traffic needs the cookie unless the provider `trusts_proxied_clients()`
-(tailnet); otherwise a static token from `NEXUS_ACCESS_TOKEN` or
+loopback traffic carrying proxy headers (`x-forwarded-*` / `cf-*`) is 401,
+always (tripwire against a hand-typed `tailscale funnel` pointed at the
+loopback port); otherwise a static token from `NEXUS_ACCESS_TOKEN` or
 `~/.nexus/client_token`, compared with `hmac.compare_digest`, with a legacy
-`?token=` query fallback on the non-tunnel path only. `pairing.rotate_token()`
+`?token=` query fallback. `pairing.rotate_token()`
 **revokes every paired device at once** — there is no device identity, no
 selective revocation, no expiry, no refresh, no scopes. A paired phone holds
 full admin rights over the vault, credentials, site logins, terminal kill,

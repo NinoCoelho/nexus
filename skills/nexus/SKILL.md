@@ -1,6 +1,6 @@
 ---
 name: nexus
-description: Use when the user asks how to do something in Nexus itself — configure a model, change theme/colors, update the vault GraphRAG index, manage skills, set up the public tunnel, back up data, understand the demo model, etc. Trigger phrases include "how do I", "where do I configure", "in Nexus how do you", "what's the setting for", and any meta-question about the app.
+description: Use when the user asks how to do something in Nexus itself — configure a model, change theme/colors, update the vault GraphRAG index, manage skills, set up remote access over the tailnet, back up data, understand the demo model, etc. Trigger phrases include "how do I", "where do I configure", "in Nexus how do you", "what's the setting for", and any meta-question about the app.
 type: procedure
 role: research
 platform: nexus

@@ -308,7 +308,6 @@ async def test_get_settings_returns_defaults(tmp_path: Path) -> None:
         assert resp.status_code == 200
         assert resp.json() == {
             "yolo_mode": False,
-            "auto_accept_members": False,
             "ui_mode": "normal",
         }
 
@@ -321,7 +320,6 @@ async def test_post_settings_persists_change(tmp_path: Path) -> None:
         assert resp.status_code == 200
         assert resp.json() == {
             "yolo_mode": True,
-            "auto_accept_members": False,
             "ui_mode": "normal",
         }
 
@@ -329,7 +327,6 @@ async def test_post_settings_persists_change(tmp_path: Path) -> None:
         follow = await c.get(f"{base}/settings")
         assert follow.json() == {
             "yolo_mode": True,
-            "auto_accept_members": False,
             "ui_mode": "normal",
         }
 
@@ -347,7 +344,6 @@ async def test_post_settings_partial_update_preserves_other_fields(
         assert resp.status_code == 200
         assert resp.json() == {
             "yolo_mode": True,
-            "auto_accept_members": False,
             "ui_mode": "normal",
         }
 

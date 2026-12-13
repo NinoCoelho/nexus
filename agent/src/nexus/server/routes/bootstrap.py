@@ -11,8 +11,8 @@ doc, picks the skills it needs, self-installs them in its own format,
 and verifies with ``nexus bots list``.
 
 Loopback-or-token auth applies as everywhere else: curl from the same
-machine needs no token; remote agents go through the tunnel/pairing
-token like any other client.
+machine needs no token; remote agents use the pairing token like any
+other client.
 """
 
 from __future__ import annotations

@@ -8,7 +8,6 @@ import ReindexModal from "../ReindexModal";
 import SearchSection from "../SearchSection";
 import TranscriptionSection from "../TranscriptionSection";
 import VaultHistorySection from "../VaultHistorySection";
-import SharingSection from "./SharingSection";
 import PairingSection from "./PairingSection";
 import CoordinatorSection from "./CoordinatorSection";
 import SettingsSection from "./SettingsSection";
@@ -148,8 +147,6 @@ export default function FeaturesTab({ graphStats, models }: Props) {
       >
         <VaultHistorySection />
       </SettingsSection>
-
-      <SharingSection />
 
       <PairingSection />
 

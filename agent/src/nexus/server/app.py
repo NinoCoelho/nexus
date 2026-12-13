@@ -16,7 +16,7 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import JSONResponse, RedirectResponse
+from starlette.responses import JSONResponse
 
 from ..agent.ask_user_tool import AskUserHandler
 from ..agent.context import CURRENT_SESSION_ID
@@ -31,57 +31,6 @@ from .session_store import SessionStore
 from .settings import SettingsStore
 
 _AUTH_FREE_PATHS = {"/health"}
-# Cookie name used to carry the tunnel token. HttpOnly + SameSite=Strict so
-# it survives SSE (which can't set headers) but never leaks via JS or cross-site.
-TUNNEL_COOKIE = "nexus_tunnel_token"
-
-# Endpoints the phone needs to reach BEFORE it has a cookie, so the login flow
-# can complete: probe auth, exchange code for cookie. Listed explicitly so the
-# tunnel-traffic gate has a tight, auditable allowlist.
-TUNNEL_PUBLIC_PATHS = frozenset(
-    {
-        "/tunnel/redeem",
-        "/tunnel/auth-status",
-        "/webhook",
-    }
-)
-
-# API surface that must require a cookie when reached through the tunnel. This
-# is an allowlist of *prefixes*; everything not matching is treated as static
-# UI content (SPA shell, /assets, /icons, /manifest.json, /favicon.ico, etc.)
-# and allowed through. Static UI is harmless without auth — the data routes
-# below carry all the actual session state.
-TUNNEL_PROTECTED_PREFIXES = (
-    "/chat",
-    "/sessions",
-    "/vault",
-    "/skills",
-    "/config",
-    "/providers",
-    "/catalog",
-    "/auth",
-    "/models",
-    "/routing",
-    "/graph",
-    "/graphrag",
-    "/share",
-    "/local",
-    "/notifications",
-    "/push",
-    "/transcribe",
-    "/audio",
-    "/health",
-    "/heartbeat",
-    "/cookies",
-    "/dream",
-    "/mcp",
-    "/jobs",
-    "/update",
-    "/projects",
-    "/credentials",
-    "/browser",
-    "/status",
-)
 
 
 def _is_proxied(request: Request) -> bool:
@@ -95,25 +44,6 @@ def _is_proxied(request: Request) -> bool:
     )
 
 
-def _tunnel_path_requires_auth(path: str) -> bool:
-    """Decide whether a tunnel-side request must present a valid cookie.
-
-    Returns True for protected API surfaces and the loopback-only tunnel admin
-    endpoints (which will then 403 from inside the route). False for the public
-    redeem/probe endpoints and for any non-API path that's most likely static
-    UI content.
-    """
-    if path in TUNNEL_PUBLIC_PATHS:
-        return False
-    if path.startswith("/webhook/"):
-        return False
-    if path.startswith("/tunnel/"):
-        # /tunnel/start, /stop, /status, /install — admin. Require a cookie
-        # so the request gets to the route, where _require_loopback will 403.
-        return True
-    return any(path.startswith(p) for p in TUNNEL_PROTECTED_PREFIXES)
-
-
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     """Set baseline security response headers on every response.
 
@@ -121,13 +51,13 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     interaction:
       * X-Content-Type-Options=nosniff blocks MIME-sniffing attacks.
       * X-Frame-Options=DENY prevents clickjacking via iframe embedding.
-      * Referrer-Policy=same-origin keeps the tunnel URL from leaking via
-        outbound link clicks (the trycloudflare hostname itself is sensitive).
+      * Referrer-Policy=same-origin keeps internal URLs from leaking via
+        outbound link clicks.
       * Permissions-Policy disables sensors / payment / autoplay we never use.
 
     No CSP yet — adding one without breaking mermaid / katex / dynamic imports
-    is a separate effort. SameSite=Strict + HttpOnly on the auth cookie already
-    blocks the worst classes of XSS exfil.
+    is a separate effort. The loopback-or-token auth gate above blocks the
+    worst classes of XSS exfil.
     """
 
     async def dispatch(self, request: Request, call_next):
@@ -143,23 +73,28 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 
 class LoopbackOrTokenMiddleware(BaseHTTPMiddleware):
-    """Auth gate combining the legacy access-token flow with the tunnel-token flow.
+    """Auth gate for a single-owner, local-first server (tunnel sharing removed).
 
-    Three independent token sources are accepted:
+    Policy, evaluated in order:
 
-    1. ``NEXUS_ACCESS_TOKEN`` (env, set at startup): protects the server when
-       running on a non-loopback bind. This is the back-compat path; empty/unset
-       means no enforcement for *direct* clients.
-    2. The pairing client token (``~/.nexus/client_token``, minted by
-       ``nexus pair`` / ``GET /pair`` — see :mod:`nexus.pairing`): the
-       credential for owned devices on the tailnet. Read lazily (mtime-checked)
-       so first mint and ``--rotate`` apply without a restart.
-    3. The dynamic tunnel token (``nexus.tunnel.manager``): generated when the
-       user activates sharing. Required on every request that arrived via the
-       tunnel (detected by proxy headers — see ``_is_proxied``).
-
-    Direct loopback clients with no proxy headers always bypass auth, so the
-    bundled UI on the user's own machine keeps working with zero config.
+    1. **Proxy headers → 401, always.** A request carrying ``x-forwarded-*``
+       / ``cf-*`` / ``ngrok-trace-id`` arrived through a reverse proxy — e.g.
+       a hand-typed ``tailscale funnel`` pointed at the loopback port. Such
+       traffic lands on 127.0.0.1 with those headers set, and with the old
+       cookie flow gone there is no credential it could present — so it is
+       refused outright even when the TCP peer is loopback. Remote access is
+       the direct tailnet bind + pairing token, never a proxy.
+    2. ``/health`` is auth-free — the reachability probe on every surface.
+    3. **Loopback bypass** — the bundled UI talking to its own server keeps
+       working with zero config.
+    4. **Static-token gate** for direct non-loopback clients (the paired
+       native app over the tailnet bind). Accepted credentials, timing-safe
+       compares: the pairing client token (``~/.nexus/client_token``, minted
+       by ``nexus pair`` / ``GET /pair`` — see :mod:`nexus.pairing`; read
+       lazily with an mtime check so mint and ``--rotate`` apply without a
+       restart) and the packaged-app ``NEXUS_ACCESS_TOKEN`` env. The legacy
+       ``?token=`` query parameter is accepted for clients that cannot set
+       headers (EventSource). Fail-closed 401 when nothing matches.
     """
 
     def __init__(self, app, access_token: str, client_store=None) -> None:
@@ -168,73 +103,36 @@ class LoopbackOrTokenMiddleware(BaseHTTPMiddleware):
         self._client_store = client_store
 
     async def dispatch(self, request: Request, call_next):
-        from ..tunnel import get_manager  # local import to avoid cycles
-
-        tunnel = get_manager()
-
         path = request.url.path
         client_host = request.client.host if request.client else ""
         is_loopback = client_host in ("127.0.0.1", "::1", "localhost")
         proxied = _is_proxied(request)
 
-        # Pull a cookie/header token candidate. Used to authorize protected
-        # tunnel traffic; the short access code never travels through here —
-        # it goes directly to /tunnel/redeem in a POST body.
-        provided = ""
-        auth = request.headers.get("authorization", "")
-        if auth.lower().startswith("bearer "):
-            provided = auth[7:].strip()
-        if not provided:
-            provided = request.cookies.get(TUNNEL_COOKIE, "")
-
-        # Tunnel path. Two policies depending on what's being accessed:
-        #   * Static UI / login probes / redeem  → pass through (route enforces).
-        #   * Protected API + admin              → require valid cookie.
-        # The split is what lets the SPA load on the phone before the user has
-        # entered the access code: HTML/JS/CSS comes back fine, then the SPA
-        # calls /tunnel/auth-status, sees `requires_redeem: true`, and shows
-        # the login form. POST /tunnel/redeem then installs the cookie.
-        if tunnel.is_active() and proxied:
-            # Tailnet-only provider: tailscaled already authenticated the peer
-            # at the network layer (only tailnet devices can connect at all),
-            # so the cookie gate is skipped entirely.
-            if tunnel.trusts_proxied_clients():
-                return await call_next(request)
-            if not _tunnel_path_requires_auth(path):
-                return await call_next(request)
-            if not tunnel.validate_token(provided):
-                # Top-level browser navigation (Accept: text/html) sees the SPA
-                # shell instead of raw JSON: deep-link refreshes and stale-cookie
-                # reopens then land on the pairing screen via AuthGate. XHR-style
-                # callers (Accept: application/json or */*) still get a 401 the
-                # SPA's fetch interceptor can react to.
-                #
-                # Cache-Control: no-store on both branches — iOS Safari otherwise
-                # caches 4xx and even 30x responses on the device, which means a
-                # phone that ever saw the old 401 (before this redirect existed)
-                # would keep serving it until the user manually cleared site data.
-                if request.method == "GET" and "text/html" in request.headers.get("accept", ""):
-                    r = RedirectResponse("/", status_code=307)
-                    r.headers["Cache-Control"] = "no-store"
-                    return r
-                return JSONResponse(
-                    {"detail": "unauthorized"},
-                    status_code=401,
-                    headers={"Cache-Control": "no-store"},
-                )
-            return await call_next(request)
+        # Tripwire: proxied traffic is refused outright. A funnel or any other
+        # proxy delivers its requests with x-forwarded-* headers even though
+        # the TCP peer is 127.0.0.1; there is no tunnel credential anymore.
+        # Use the tailnet bind for remote access — never a proxy.
+        if proxied:
+            return JSONResponse(
+                {"detail": "unauthorized"},
+                status_code=401,
+                headers={"Cache-Control": "no-store"},
+            )
 
         if path in _AUTH_FREE_PATHS:
             return await call_next(request)
 
-        # Direct loopback (no proxy headers) — bundled UI talking to itself.
-        if is_loopback and not proxied:
+        # Direct loopback — bundled UI talking to itself.
+        if is_loopback:
             return await call_next(request)
 
         # Static-token gate for non-loopback direct clients (e.g. the paired
-        # native app over the tailnet bind). Accepted credentials: the
-        # packaged-app env token and the pairing client token. Timing-safe
-        # compares — same discipline as the tunnel token path.
+        # native app over the tailnet bind).
+        provided = ""
+        auth = request.headers.get("authorization", "")
+        if auth.lower().startswith("bearer "):
+            provided = auth[7:].strip()
+
         static_tokens: list[str] = []
         if self._access_token:
             static_tokens.append(self._access_token)
@@ -253,19 +151,14 @@ class LoopbackOrTokenMiddleware(BaseHTTPMiddleware):
 
             if _matches(provided):
                 return await call_next(request)
-            # Fall back to the legacy ?token= flow only on the non-tunnel
-            # path; tunnel traffic should never carry secrets in the URL.
+            # Legacy ?token= fallback — clients that cannot set headers
+            # (EventSource) carry the token in the query string instead.
             qp_token = request.query_params.get("token", "")
             if _matches(qp_token):
                 return await call_next(request)
-            return JSONResponse(
-                {"detail": "unauthorized"},
-                status_code=401,
-                headers={"Cache-Control": "no-store"},
-            )
 
-        # Non-loopback request, tunnel inactive, no access token configured →
-        # close it down rather than silently allowing it.
+        # Non-loopback request, no valid token → close it down rather than
+        # silently allowing it.
         return JSONResponse(
             {"detail": "unauthorized"},
             status_code=401,
@@ -556,8 +449,9 @@ def create_app(
     )
 
     # Single-user app, not a third-party API — disable FastAPI's auto-generated
-    # /docs, /redoc, /openapi.json. Otherwise anyone with the tunnel URL could
-    # enumerate the full API surface, which is unnecessary information leakage.
+    # /docs, /redoc, /openapi.json. Otherwise any client that can reach the
+    # server could enumerate the full API surface, which is unnecessary
+    # information leakage.
     app = FastAPI(
         title="nexus",
         version=__import__("nexus").__version__,
@@ -566,10 +460,9 @@ def create_app(
         redoc_url=None,
         openapi_url=None,
     )
-    # Middleware is always installed: the legacy NEXUS_ACCESS_TOKEN path is
-    # opt-in (empty string disables it for direct loopback), but the tunnel
-    # auth path must remain reachable on every request so it can enforce the
-    # token on traffic that traversed the public tunnel.
+    # Middleware is always installed: the token gate must see every request so
+    # direct non-loopback (tailnet) clients are authenticated and proxied
+    # traffic is refused outright.
     _access_token = os.environ.get("NEXUS_ACCESS_TOKEN", "")
     from ..pairing import ClientTokenStore
 
@@ -657,7 +550,6 @@ def create_app(
     from .routes.site_credentials import router as site_credentials_router
     from .routes.skill_wizard import router as skill_wizard_router
     from .routes.tts import router as tts_router
-    from .routes.tunnel import router as tunnel_router
     from .routes.update import router as update_router
     from .routes.vault import router as vault_router
     from .routes.vault_calendar import router as vault_calendar_router
@@ -698,7 +590,6 @@ def create_app(
     app.include_router(notifications_router)
     app.include_router(push_router)
     app.include_router(skill_wizard_router)
-    app.include_router(tunnel_router)
     app.include_router(tts_router)
     app.include_router(webhook_router)
     app.include_router(heartbeat_router)

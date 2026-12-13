@@ -50,70 +50,14 @@ export const IS_CAPACITOR =
   window.Capacitor?.isNativePlatform?.() === true;
 
 /**
- * Tunnel auth bootstrap.
- *
- * The flow keeps secrets out of URLs entirely. The phone navigates to a
- * plain URL like `https://words-here.trycloudflare.com/`, the SPA loads (the
- * middleware lets static UI through), and then we probe `/tunnel/auth-status`.
- * If the server reports `requires_redeem`, the app renders a login form where
- * the user types the short access code shown on the desktop. The form POSTs
- * to `/tunnel/redeem`, which validates the code and seats an HttpOnly cookie —
- * everything from that point on works exactly like a same-origin install.
- *
- * Code never touches the URL bar, browser history, or the tunnel request log.
+ * One-time global fetch interceptor: injects X-Locale on every request that
+ * targets our API base URL so the backend can localize HTTP error messages
+ * without touching each call site. Source-of-truth for the active language
+ * is i18next (which itself reads ~/.nexus/config.toml via /config and the
+ * localStorage cache).
  */
-
-export interface AuthProbe {
-  /** True only when the server says we're behind an active tunnel without a cookie. */
-  requiresRedeem: boolean;
-  /** True when the server is currently exposing itself via the tunnel. */
-  tunnelActive: boolean;
-  /** True when *this* request reached the server through the tunnel (i.e. we are the
-   * remote redeemer, not the loopback owner). UI uses this to hide admin-only surfaces. */
-  proxied: boolean;
-}
-
-export async function probeTunnelAuth(): Promise<AuthProbe> {
-  try {
-    // cache: "no-store" forces the request to bypass the browser's HTTP cache
-    // entirely. iOS Safari otherwise (occasionally, depending on SW state and
-    // history heuristics) serves a stale auth-status response, which would
-    // mask token rotations the server already knows about.
-    const res = await fetch(`${BASE}/tunnel/auth-status`, {
-      credentials: "include",
-      cache: "no-store",
-    });
-    if (!res.ok) {
-      return { requiresRedeem: false, tunnelActive: false, proxied: false };
-    }
-    const data = await res.json();
-    return {
-      requiresRedeem: Boolean(data.requires_redeem),
-      tunnelActive: Boolean(data.tunnel_active),
-      proxied: Boolean(data.proxied),
-    };
-  } catch {
-    return { requiresRedeem: false, tunnelActive: false, proxied: false };
-  }
-}
-
-/**
- * Custom event fired when any API call to BASE returns 401. AuthGate listens
- * for this so a stale or invalidated cookie sends the user back to the pairing
- * screen instead of leaving them with a broken UI full of "unauthorized" errors.
- */
-export const AUTH_401_EVENT = "nexus:auth-401";
-
-// One-time global fetch interceptor. Two jobs:
-//   1) Inject X-Locale on every request that targets our API base URL so the
-//      backend can localize HTTP error messages without touching each call site.
-//      Source-of-truth for the active language is i18next (which itself reads
-//      ~/.nexus/config.toml via /config and the localStorage cache).
-//   2) Watch responses for 401 and dispatch AUTH_401_EVENT so AuthGate can
-//      re-probe. /tunnel/redeem is exempt — its 401 means "wrong code", which
-//      the login form already surfaces.
-if (typeof window !== "undefined" && !(window as any).__nexus401Patched) {
-  (window as any).__nexus401Patched = true;
+if (typeof window !== "undefined" && !(window as any).__nexusLocalePatched) {
+  (window as any).__nexusLocalePatched = true;
   const original = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url =
@@ -122,9 +66,8 @@ if (typeof window !== "undefined" && !(window as any).__nexus401Patched) {
         : input instanceof URL
           ? input.href
           : (input as Request).url;
-    const targetsApi = url.startsWith(BASE);
     let nextInit = init;
-    if (targetsApi) {
+    if (url.startsWith(BASE)) {
       const lang =
         (typeof window !== "undefined" && (window as any).__nexusLanguage) ||
         (typeof localStorage !== "undefined" ? localStorage.getItem("nexus-language") : null);
@@ -134,37 +77,6 @@ if (typeof window !== "undefined" && !(window as any).__nexus401Patched) {
         nextInit = { ...(init ?? {}), headers };
       }
     }
-    const res = await original(input as any, nextInit);
-    try {
-      if (
-        res.status === 401 &&
-        targetsApi &&
-        !url.startsWith(`${BASE}/tunnel/redeem`)
-      ) {
-        window.dispatchEvent(new CustomEvent(AUTH_401_EVENT));
-      }
-    } catch {
-      // never let the interceptor break the response chain
-    }
-    return res;
+    return original(input as any, nextInit);
   };
-}
-
-export async function redeemTunnelCode(code: string): Promise<void> {
-  const res = await fetch(`${BASE}/tunnel/redeem`, {
-    method: "POST",
-    credentials: "include",
-    cache: "no-store",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ code }),
-  });
-  if (!res.ok) {
-    let detail = "";
-    try {
-      detail = (await res.json())?.detail ?? "";
-    } catch {
-      // ignore
-    }
-    throw new Error(detail || "Invalid code");
-  }
 }

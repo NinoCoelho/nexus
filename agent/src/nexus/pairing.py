@@ -2,12 +2,8 @@
 
 The native iOS client (and any API client on the tailnet) authenticates with
 a persistent token minted here: ``~/.nexus/client_token`` (urlsafe 32-byte,
-0600). This complements the two existing credential flows:
-
-* **Tunnel access code** (ephemeral, per-activation, cookie-based) — for
-  sharing over the public internet through a tunnel.
-* **``NEXUS_ACCESS_TOKEN``** (env-only, set by the packaged launcher) — the
-  back-compat path for non-loopback binds.
+0600). This complements the ``NEXUS_ACCESS_TOKEN`` flow (env-only, set by
+the packaged launcher) — the back-compat credential for non-loopback binds.
 
 Pairing is for *owned devices on the tailnet*: Tailscale provides transport
 encryption (WireGuard) and network-layer admission; the token provides
@@ -19,8 +15,7 @@ Security invariants:
 * The token is stored with 0600 perms next to the other nexus state; the
   ``.nexus`` dir is 0700.
 * The token is only ever shown over **loopback** routes (``GET /pair``) or
-  the terminal — never through the tunnel, never in a response to a
-  non-loopback client.
+  the terminal — never in a response to a non-loopback client.
 * Rotation is loopback-only, takes effect immediately (mtime-checked lazy
   reload), and invalidates every previously paired device.
 """

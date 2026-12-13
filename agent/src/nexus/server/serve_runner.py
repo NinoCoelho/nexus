@@ -1,7 +1,7 @@
 """Multi-bind uvicorn runner: loopback always + supervised tailnet listener.
 
 Why: the app's own ecosystem (bundled web UI, ``nexus pair``, the Chrome
-extension, tunnel manager) talks to ``localhost:<port>`` — loopback must
+extension) talks to ``localhost:<port>`` — loopback must
 never go away. The tailnet listener is the *additional* surface for paired
 native clients, and it is the one that can vanish:
 

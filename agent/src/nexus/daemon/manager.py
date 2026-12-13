@@ -161,11 +161,9 @@ class DaemonManager(DaemonDisplayMixin):
     def start(self, port: int = PORT, detach: bool = True) -> bool:
         """Start the daemon process.
 
-        Always binds to ``127.0.0.1``. Remote access is intentionally only
-        supported through a tunnel (``nexus tunnel start``), which routes
-        through the auth-aware login flow. Cloudflared, tailscale, etc. are
-        all clients that connect *to* the loopback bind, so they don't need a
-        non-loopback listener either.
+        Always binds to ``127.0.0.1``. Remote access is the direct tailnet
+        bind (``[server].bind = "tailscale"``) authenticated by the pairing
+        token — there is no tunnel/proxy sharing path anymore.
         """
         if self.is_running():
             self.console.print("[red]Daemon is already running.[/red]")

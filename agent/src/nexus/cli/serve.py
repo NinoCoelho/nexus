@@ -27,11 +27,10 @@ def serve(
 ) -> None:
     """Start the Nexus server.
 
-    Binds to 127.0.0.1 by default; remote access is either through a tunnel
-    (``nexus tunnel start``) or — for owned devices on the same tailnet —
-    ``--bind tailscale`` / ``[server].bind = "tailscale"``, which listens on
-    the machine's Tailscale IPv4 only and requires the pairing token
-    (``nexus pair``) from non-loopback clients.
+    Binds to 127.0.0.1 by default; remote access for owned devices on the
+    same tailnet is ``--bind tailscale`` / ``[server].bind = "tailscale"``,
+    which listens on the machine's Tailscale IPv4 only and requires the
+    pairing token (``nexus pair``) from non-loopback clients.
 
     Default: single-port mode — if ``ui/dist`` exists, the backend serves the
     built UI on ``--port``. Otherwise spawns the Vite dev server on

@@ -72,7 +72,7 @@ so "curl works, uv doesn't" is expected and not a clue that uv is broken.
 it. **Extract the certificate blocks — do not plain `cat`.** A raw
 concatenation of these two files produces something `uv` accepts but Python's
 `ssl` rejects with `ssl.SSLError: [X509] PEM lib`, which then fails test
-collection in `test_tunnel_manager` and `test_ollama_glm_live` (httpx reads
+collection in `test_ollama_glm_live` (httpx reads
 `SSL_CERT_FILE` at client construction). Stray non-PEM text and CRLF line
 endings are the cause.
 

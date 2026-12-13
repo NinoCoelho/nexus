@@ -18,7 +18,7 @@ _NEXUS_CHANNEL = "__nexus__"
 @router.get("/settings", response_model=SettingsPayload)
 async def get_settings(store: SettingsStore = Depends(get_settings_store)) -> SettingsPayload:
     s = store.get()
-    return SettingsPayload(yolo_mode=s.yolo_mode, auto_accept_members=s.auto_accept_members, ui_mode=s.ui_mode)
+    return SettingsPayload(yolo_mode=s.yolo_mode, ui_mode=s.ui_mode)
 
 
 @router.post("/settings", response_model=SettingsPayload)
@@ -50,7 +50,6 @@ async def update_settings(
                     kind="settings_changed",
                     data={
                         "yolo_mode": updated.yolo_mode,
-                        "auto_accept_members": updated.auto_accept_members,
                         "ui_mode": updated.ui_mode,
                     },
                 ),
@@ -60,6 +59,5 @@ async def update_settings(
 
     return SettingsPayload(
         yolo_mode=updated.yolo_mode,
-        auto_accept_members=updated.auto_accept_members,
         ui_mode=updated.ui_mode,
     )

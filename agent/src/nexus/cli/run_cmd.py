@@ -1,7 +1,7 @@
 """Nexus CLI — headless run: drive a bot from scripts and CI.
 
 ``nexus run <bot> "<task>"`` sends one message to a bot's chat over
-loopback HTTP (same pattern as tunnel_cmd/pair_cmd) and prints the final
+loopback HTTP (see cli/common.py) and prints the final
 reply. ``--json`` emits a single JSON document (session id, reply, usage
 telemetry) so CI can parse it; exit codes branch on failure:
 

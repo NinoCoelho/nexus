@@ -105,27 +105,29 @@ The agent itself can author skills via the `skill_manage` tool — the guard
 catches credential exfil and destructive shell patterns and rolls back on a
 failed scan.
 
-## set up the public tunnel
+## remote access (tailnet)
 
-Nexus binds to `127.0.0.1` only. To share access to your phone or a
-teammate, start a tunnel:
+Nexus binds to `127.0.0.1` only — the bundled UI and local CLIs need no
+auth. There is no public tunnel sharing. The single remote-access path is
+a direct bind to the tailnet IP, for paired native clients (the iOS app):
 
+```toml
+# ~/.nexus/config.toml
+[server]
+bind = "tailscale"
 ```
-uv run nexus tunnel start
-```
 
-The first run downloads `cloudflared` (no Cloudflare account needed) and
-prints two things: a public URL and an 8-char access code formatted
-`XXXX-XXXX`. The phone visits the URL, types the code, and gets a
-session cookie. The long token never appears in the URL.
+…or `uv run nexus serve --bind tailscale`. The server listens **only** on
+the machine's Tailscale IPv4, unreachable from the LAN or public internet.
 
-- `nexus tunnel status` — see the active URL and remaining session.
-- `nexus tunnel stop` — tear down the tunnel and revoke the access code.
+- `nexus pair` — print the pairing QR; the paired client authenticates with
+  the client token (`~/.nexus/client_token`) as `Authorization: Bearer`.
+  `nexus pair --rotate` revokes.
+- `NEXUS_ACCESS_TOKEN` is the env-var alternative to the pairing token.
 
-The auth gate splits requests on whether proxy headers are present:
-loopback bypasses auth; tunnel-routed requests require the cookie. Tunnel
-admin endpoints are loopback-only, so even a logged-in remote can't take
-over the tunnel.
+Do not point a `tailscale funnel` (or any proxy) at the loopback port:
+requests arriving on loopback with proxy headers (`x-forwarded-*`, `cf-*`)
+are rejected with 401 unconditionally.
 
 ## audio transcription
 
@@ -222,7 +224,7 @@ and are independent. Secrets always come from `~/.nexus/secrets.toml`
 ├── sessions.db          # SQLite WAL — chat history
 ├── graphrag/            # entity/relation/embedding store
 ├── backups/             # snapshots from `nexus backup create`
-└── logs/                # daemon + cloudflared logs
+└── logs/                # daemon logs
 ```
 
 ## reload after editing config.toml

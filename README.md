@@ -15,7 +15,7 @@
 - **Per-folder knowledge graphs** — right-click any vault folder → "Visualize as graph" defines a folder-local ontology (with an optional LLM wizard) and indexes that subtree into a portable `.nexus-graph/` next to the data, isolated from the global GraphRAG.
 - **Git-backed vault history (opt-in)** — flip on in Settings → Features and every vault write/delete/move commits into a private `~/.nexus/.vault-history` work-tree. Right-click any file or folder → "Undo last change" steps that path back one commit at a time.
 - **Human-in-the-loop** — `ask_user` and `terminal` tools gate actions behind SSE approval dialogs; YOLO mode for unattended runs. Web Push delivers prompts when the tab is closed.
-- **Public tunnel, no account** — `nexus tunnel start` exposes the server through a Cloudflare Quick Tunnel with an 8-character access code. No signup, no secrets in URLs.
+- **Local-first, single-owner** — the server binds to `127.0.0.1` only (UI bundled, no auth on loopback). The one remote-access path is a direct tailnet bind (`[server] bind = "tailscale"`) with pairing-token auth for the native iOS client.
 - **Native iOS client** — a SwiftUI app that pairs by QR (`nexus pair`), connects over your tailnet (Tailscale), and gives you every bot's chats, human-in-the-loop prompts, the vault, push notifications, and a live view + remote control of each bot's browser.
 - **Nexus in Chrome** — a side-panel extension that puts the agent on the page you're actually looking at: per-tab conversations, a color-coded tab group for shared context, and a `page` tool that lets the agent read, click, type, scroll, navigate, and pull YouTube transcripts natively from your real browser tab.
 - **MCP integration** — connect to external MCP servers (stdio, HTTP, SSE) and use their tools natively, or expose Nexus tools to external hosts via server mode. One-box paste wizard in the Integrations tab makes setup trivial.
@@ -166,11 +166,7 @@ docker compose logs -f
 docker compose down
 ```
 
-The compose recipe binds the published port to **127.0.0.1 only** — the container is reachable from the host, never the LAN. To share remotely, start the Cloudflare Quick Tunnel from inside the container:
-
-```bash
-docker exec -it nexus nexus tunnel start
-```
+The compose recipe binds the published port to **127.0.0.1 only** — the container is reachable from the host, never the LAN. There is no built-in public sharing; remote access goes through your tailnet (see [Remote Access (Tailnet Bind)](#remote-access-tailnet-bind) below).
 
 #### How auth works in Docker
 
@@ -187,7 +183,7 @@ docker run -d --name nexus \
   nexus
 ```
 
-The named volume holds `~/.nexus/` — sessions, vault, skills, secrets, and the auto-downloaded `cloudflared` binary — so upgrading the image (`docker compose up -d --build`) preserves all state.
+The named volume holds `~/.nexus/` — sessions, vault, skills, secrets — so upgrading the image (`docker compose up -d --build`) preserves all state.
 
 ---
 
@@ -220,7 +216,7 @@ The named volume holds `~/.nexus/` — sessions, vault, skills, secrets, and the
 
 Nexus is a self-evolving agentic platform with a Python FastAPI backend and a React 19 + Vite frontend. The agent can create, edit, and delete its own skills at runtime; manage a markdown knowledge vault with FTS + GraphRAG; operate Obsidian-compatible kanban boards, an iCal-style calendar, and DuckDB-backed datatables; trigger turns from calendar events; interact with users through a human-in-the-loop approval system that streams via SSE and Web Push; and integrate with external tools via the Model Context Protocol (MCP) — both as a client (connecting to MCP servers) and a server (exposing Nexus tools to external hosts).
 
-The agentic loop is powered by **Loom** — a reusable framework that provides the tool-calling iteration engine, LLM provider abstractions, session persistence, HITL broker, heartbeat drivers, GraphRAG memory, and error classification. Nexus layers on domain tools (vault, kanban, calendar, datatables, skill management, ontology), a rich web UI, TOML-based config, optional local LLMs (llama.cpp), public tunneling (Cloudflare Quick Tunnel, no account needed), and self-evolution.
+The agentic loop is powered by **Loom** — a reusable framework that provides the tool-calling iteration engine, LLM provider abstractions, session persistence, HITL broker, heartbeat drivers, GraphRAG memory, and error classification. Nexus layers on domain tools (vault, kanban, calendar, datatables, skill management, ontology), a rich web UI, TOML-based config, optional local LLMs (llama.cpp), and self-evolution.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
@@ -239,8 +235,8 @@ The agentic loop is powered by **Loom** — a reusable framework that provides t
 │      ┌─────────┬─────────┬─────────┬────────────┼──────────┬──────────┐    │
 │      │         │         │         │            │          │          │    │
 │  ┌───▼───┐ ┌───▼────┐ ┌──▼─────┐ ┌─▼────┐ ┌─────▼────┐ ┌───▼──┐ │
-│  │ Vault │ │Kanban+ │ │Skills+ │ │HITL +│ │Local LLM │ │Tunnel│ │
-│  │GraphRAG│ │Calendar│ │ Guard │ │ Push │ │llama.cpp │ │tunnel│ │
+│  │ Vault │ │Kanban+ │ │Skills+ │ │HITL +│ │Local LLM │ │ iOS  │ │
+│  │GraphRAG│ │Calendar│ │ Guard │ │ Push │ │llama.cpp │ │ app  │ │
 │  └───────┘ └────────┘ └───────┘ └──────┘ └──────────┘ └──────┘ │
 └─────────────────────────────────────────────────────────────────┘
 ```
@@ -272,14 +268,13 @@ The agentic loop is powered by **Loom** — a reusable framework that provides t
 | **Nexus in Chrome** | Side-panel extension bound per tab: one conversation per tab, purple tab-group for shared multi-tab context, main-UI look & feel (markdown, thinking blocks, HITL cards), auto port discovery |
 | **Page Tool** | Agent acts on the user's real browser tab — cleaned reads, outline/links modes, native YouTube transcripts, click/type/scroll, grouped-tab targeting; `navigate`/`js` behind Allow/Deny cards |
 | **Web Push** | Background push notifications for HITL prompts when the tab is closed (VAPID) |
-| **Public Tunnel** | One-click Cloudflare Quick Tunnel (no signup) with a login-form flow (URL + 8-char access code) — no secrets in URLs/logs; access code is single-use per activation (burned after first device redeems) |
-| **Read-Only Share Links** | Publish a session as a read-only public link with a generated token |
+| **Remote Access (Tailnet)** | Single sanctioned remote path: `[server] bind = "tailscale"` listens only on the tailnet IPv4; paired native clients (iOS) authenticate with the pairing Bearer token (`nexus pair`). Loopback stays auth-free for the bundled UI |
 | **Audio Transcription** | Local or remote transcription with live waveform + cancel UI |
 | **Backup / Restore** | `nexus backup create` and `restore` for the entire `~/.nexus/` data directory |
 | **In-Chat Search + Pins** | Cmd+Shift+F across the active session; pin assistant turns to a sidebar bookmarks list |
 | **Edit User Messages** | Pencil-affordance on user turns rewinds + re-runs the conversation from that point |
 | **Daemon Mode** | Background process with PID/log management and systemd / launchd / NSSM service installers |
-| **Desktop Apps** | Packaged `Nexus.app` (macOS, menu bar) + `Nexus.exe` (Windows, system tray) — same bundled CPython + UI + models, autostart prefs, loopback-only bind; remote access via `nexus tunnel`. Tagged releases are built and attached automatically by `.github/workflows/release.yml`. |
+| **Desktop Apps** | Packaged `Nexus.app` (macOS, menu bar) + `Nexus.exe` (Windows, system tray) — same bundled CPython + UI + models, autostart prefs, loopback-only bind; remote access via the tailnet bind + pairing token. Tagged releases are built and attached automatically by `.github/workflows/release.yml`. |
 | **Mobile-Friendly** | Capacitor-friendly responsive layout; iOS Xcode project scaffolding included |
 | **One-Line Install** | `curl … | bash` clones, installs uv + deps, and writes a default config |
 | **Docker Image** | Single multi-stage `Dockerfile` + `docker-compose.yml` — backend + bundled UI on one port, persistent state on a named volume, loopback auth model preserved via an internal `socat` proxy |
@@ -316,7 +311,7 @@ graph TB
         SSE_T["SSE: /chat/stream (per-turn)"]
         SSE_E["SSE: /chat/{sid}/events (session)"]
         PUSH["Web Push (VAPID)"]
-        TUN["Tunnel Manager (cloudflared)"]
+        PAIR["Pairing / Tailnet Bind"]
     end
 
     subgraph "Agent Core"
@@ -349,7 +344,7 @@ graph TB
     API --> SSE_T
     API --> SSE_E
     API --> PUSH
-    API --> TUN
+    API --> PAIR
     API --> LOOP
     LOOP --> BRIDGE --> LOOM --> TOOLS
     HB --> LOOP
@@ -669,7 +664,7 @@ graph TB
 
 ### Workflows (removed)
 
-The workflow engine (vault-markdown automation with `workflow-plugin: basic` frontmatter, `agent/src/nexus/workflows/`, the React-flow editor, schedule/fs_watch/rss/event/webhook triggers, `manage_triggers`) and the hosted webhook broker (`nexus-broker.dev` public URLs) were **removed**. Recurring automation lives in `manage_heartbeat` (cron / every-N / HH:MM schedules) and calendar events with `assignee: agent`; `POST /webhook/{token}` still works for kanban-lane webhooks (URLs are now the server's own, e.g. through a Tailscale tunnel for a stable public one). A boot notice lists any leftover `workflow-plugin` vault files so they can be rebuilt as heartbeats or calendar events — the markdown itself is never deleted.
+The workflow engine (vault-markdown automation with `workflow-plugin: basic` frontmatter, `agent/src/nexus/workflows/`, the React-flow editor, schedule/fs_watch/rss/event/webhook triggers, `manage_triggers`) and the hosted webhook broker (`nexus-broker.dev` public URLs) were **removed**. Recurring automation lives in `manage_heartbeat` (cron / every-N / HH:MM schedules) and calendar events with `assignee: agent`; `POST /webhook/{token}` still works for kanban-lane webhooks (URLs use the server's own address — loopback or tailnet, since there is no public path). A boot notice lists any leftover `workflow-plugin` vault files so they can be rebuilt as heartbeats or calendar events — the markdown itself is never deleted.
 
 ### Human-in-the-Loop (HITL)
 
@@ -791,37 +786,21 @@ Nexus can run an LLM entirely on the user's machine via llama.cpp:
 - Sharded GGUFs (`<base>-00001-of-00004.gguf` …) are treated as one model everywhere: one row in the HF browser with a summed size, one download that fetches every part (flattened into `~/.nexus/models/llm/`), one installed tile with Start/Stop/Remove covering the whole set, and a clean `local-<base>` provider slug.
 - Integrates as just another OpenAI-compatible provider in the registry.
 
-### Public Tunnel (Sharing)
+### Remote Access (Tailnet Bind)
 
-`agent/src/nexus/tunnel/` wraps a tunnel provider (Cloudflare Quick Tunnel via `cloudflared`) so the local server can be exposed temporarily through a login-form flow. The `cloudflared` binary is auto-downloaded on first activation — no signup or authtoken required.
+Nexus is a **single-owner, local-first app**. The server binds to `127.0.0.1` by default (the bundled UI and local CLIs talk to it with no auth), and there is still deliberately no `0.0.0.0` option from the CLI. There is exactly **one** sanctioned remote-access path:
 
-- `POST /tunnel/start` opens the tunnel and generates two secrets:
-  - **long token** (32 bytes) — set as an `HttpOnly Secure SameSite=Strict` cookie after redemption. Never appears in any URL.
-  - **short access code** (8 chars from `ABCDEFGHJKMNPQRSTUVWXYZ23456789`, formatted `XXXX-XXXX`) — typed by the user on the phone's login form. Never appears in any URL either; only travels in the POST body of `/tunnel/redeem`.
-- `GET /tunnel/status` (loopback only) returns the URL **and** the access code so the desktop UI can display them.
-- `POST /tunnel/stop` tears the tunnel down — both secrets are cleared, any in-flight cookies become 401.
-- `POST /tunnel/redeem` (reachable through the tunnel without a cookie) takes `{code: ...}`, validates it timing-safely (`hmac.compare_digest`, normalized for case + dashes), and seats the cookie on success. Per-IP rate-limited (8 wrong attempts / 10 min) on top of the 32^8 ≈ 1.1e12 entropy. **The code is single-use per activation** — after the first successful redemption it is burned (subsequent redeem attempts fail and `/tunnel/status` no longer echoes it). To onboard another device, stop and restart the tunnel.
-- `GET /tunnel/auth-status` (also reachable through the tunnel) tells the SPA whether to render the login form.
+- `[server] bind = "tailscale"` (or `nexus serve --bind tailscale`) — listen **only** on the machine's Tailscale IPv4 (100.64.0.0/10), resolved via the tailscale CLI with an `ip addr` scan fallback. Unreachable from the LAN or public internet; tailnet peers must additionally present a token (`Authorization: Bearer`) — either the pairing client token (`nexus pair`, `~/.nexus/client_token`, see the iOS Client section) or the `NEXUS_ACCESS_TOKEN` env. Fail-closed 401 without it.
 
-#### Network model
+The auth middleware separates three cases:
 
-Nexus binds to `127.0.0.1` by default, and there is still deliberately no `0.0.0.0` option from the CLI. Remote access is either a tunnel that runs as a local client connecting *to* the loopback bind, or — for owned devices on the same tailnet — the direct tailnet bind:
+- **Loopback, no proxy headers** → bundled UI on the user's own machine, zero-config bypass.
+- **Loopback (or any IP) with proxy headers (`x-forwarded-*` / `cf-*`)** → **401, always**. This is a deliberate tripwire: a hand-typed `tailscale funnel` (or any other proxy) pointed at the loopback port delivers traffic that arrives on 127.0.0.1 carrying these headers, and there is no cookie-based flow to authenticate it. If you need remote access, use the tailnet bind — never a funnel.
+- **Tailnet IP, no proxy headers** → pairing/`NEXUS_ACCESS_TOKEN` required, as above.
 
-- `nexus tunnel start` — managed Cloudflare Quick Tunnel with the auth flow described above (auto-downloads `cloudflared`, no signup).
-- Tailscale, ssh `-L`, etc. — same idea, bring-your-own.
-- `[server] bind = "tailscale"` (or `nexus serve --bind tailscale`) — listen **only** on the machine's Tailscale IPv4 (100.64.0.0/10). Unreachable from the LAN or public internet; tailnet peers must additionally present the pairing token (`nexus pair`, see the iOS Client section). Fail-closed 401 without it.
-
-The middleware separates **direct loopback** (no proxy headers → bundled UI on the user's own machine, zero-config bypass) from **tunnel-proxied** (proxy headers present → cookie required). Tunnel-public surface is a strict allowlist:
-
-- `/tunnel/redeem` and `/tunnel/auth-status` — the login flow.
-- Static SPA shell + `/assets`, `/icons`, `/manifest.json`, `/favicon.ico` — harmless, no secrets baked in.
-- Everything else (`/chat`, `/sessions`, `/vault`, …) requires the cookie.
-
-`/tunnel/start|stop|status|install` are loopback-only at the route level; even with a valid cookie, a tunnel-proxied request to those returns 403.
+Removed with tunnel sharing (do not reintroduce): the `tunnel/` package, `routes/tunnel.py`, the `nexus tunnel` CLI, the per-activation access-code + cookie login flow, and the UI login-form surfaces (`AuthGate`/`TunnelLoginScreen`/`SharingSection`).
 
 FastAPI's auto-generated `/docs`, `/redoc`, `/openapi.json` are disabled — the API surface isn't part of the public contract. Standard browser-hardening response headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`) are set by `SecurityHeadersMiddleware`.
-
-State is **in-memory only**; restarting the daemon resets the tunnel to off, which is intentional — activation is always explicit.
 
 ### MCP Integration
 
@@ -915,7 +894,7 @@ Companion surfaces:
 - **Guided page** — `GET /ext/delegate` renders copy buttons for the bootstrap URL, the offline skill block, and per-agent install notes.
 - **Offline copy** — `nexus skill print` prints the self-configuring delegation skill for hosts without loopback access to the server.
 - **UI** — Settings → Integrations (MCP tab) shows the bootstrap URL with copy buttons ("Connect your coding agent"), so the handoff is two clicks away.
-- **Auth** — same loopback-or-token gate as every route: local agents need no token; remote agents go through the tunnel/pairing token.
+- **Auth** — same loopback-or-token gate as every route: local agents need no token; remote agents go through the pairing token (`nexus pair`).
 
 Implementation: `agent/src/nexus/server/routes/bootstrap.py` (doc + skill routes) and `agent/src/nexus/ext_skill.py` (the skill documents).
 
@@ -963,7 +942,7 @@ per-domain remove buttons.
 > installed per machine to accomplish what the managed browser already has
 > open. `chrome/` — the side panel — is now the only extension in the repo.
 
-### Session Persistence & Sharing
+### Session Persistence
 
 ```mermaid
 graph TB
@@ -973,21 +952,18 @@ graph TB
         FTS["messages_fts (FTS5)"]
         FB["feedback (per-message thumbs)"]
         PIN["pins (bookmarked turns)"]
-        SHARE["share_tokens (read-only links)"]
     end
 
     GET["get_or_create()"] --> SESS
     HIST["replace_history()"] --> MSGS
     SRCH["search()"] --> FTS
     EXP["export()"] --> MSGS
-    SH["POST /sessions/{sid}/share"] --> SHARE
     PIN_API["POST /sessions/{sid}/messages/{seq}/pin"] --> PIN
     FB_API["POST /sessions/{sid}/messages/{seq}/feedback"] --> FB
 ```
 
 - **Pins**: Cmd-pin assistant turns; the sidebar shows a bookmarks list across sessions.
 - **Per-message feedback**: thumbs up/down stored per turn, surfaced in usage analytics.
-- **Read-only share links**: `POST /sessions/{sid}/share` mints a token; `GET /share/{token}` returns the public read-only view.
 - **Compact / truncate**: `POST /sessions/{sid}/compact` and `/truncate` to manage long contexts.
 - **Vault export**: `POST /sessions/{sid}/to-vault` saves raw or LLM-summarized.
 
@@ -1093,7 +1069,7 @@ nexus/
 │       ├── usage_pricing.py
 │       ├── trajectory.py               # RL trajectory logger
 │       ├── push/                       # Web Push (VAPID)
-│       ├── tunnel/                     # Cloudflare Quick Tunnel manager
+│       ├── pairing.py                  # iOS pairing tokens
 │       ├── local_llm/                  # llama.cpp lifecycle, HF search, downloads
 │       ├── heartbeat_drivers/
 │       │   └── calendar_trigger/       # Vault calendar event firing
@@ -1121,7 +1097,7 @@ nexus/
 │       │       ├── sessions.py / sessions_vault.py
 │       │       ├── vault.py / vault_kanban.py / vault_calendar.py / vault_datatable.py / vault_dispatch.py / vault_import.py
 │       │       ├── providers.py / models.py / config.py / settings.py
-│       │       ├── local_llm.py / tunnel.py / push.py / share.py / notifications.py
+│       │       ├── local_llm.py / push.py / notifications.py
 │               │       ├── graph.py / mcp.py / skill_wizard.py
 │       │       ├── dream.py                 # Dream status, trigger, journal, suggestions
 │       ├── mcp_resources/              # Internal ui://nexus/* HTML generators (kanban, dashboard, data_table)
@@ -1240,17 +1216,7 @@ host:18989  ──►  container:18989 (socat, 0.0.0.0)  ──►  127.0.0.1:18
                                                  → bypass (loopback client)
 ```
 
-The compose file binds the host port to `127.0.0.1:18989` only, so the container is reachable from the host — never the LAN — by default.
-
-#### Sharing publicly from the container
-
-`nexus tunnel start` works inside the container exactly like on the host. The `cloudflared` binary is auto-downloaded into `~/.nexus/bin/` (i.e. on the volume), so the second tunnel start is instant.
-
-```bash
-docker exec -it nexus nexus tunnel start
-docker exec -it nexus nexus tunnel status      # URL + access code + QR
-docker exec -it nexus nexus tunnel stop
-```
+The compose file binds the host port to `127.0.0.1:18989` only, so the container is reachable from the host — never the LAN — by default. There is no built-in public sharing; for remote access, publish the port on the host and use the host's tailnet bind (`[server] bind = "tailscale"` in the host `~/.nexus/config.toml`).
 
 #### Configuration & runtime env
 
@@ -1275,7 +1241,7 @@ Persisted state on the `nexus-data` volume:
 ├── skills/              (bundled skills seeded on first run)
 ├── local_llm/
 ├── push/
-└── bin/                 (auto-downloaded cloudflared)
+└── bin/                 (downloaded binaries)
 ```
 
 #### Day-to-day commands
@@ -1289,7 +1255,7 @@ docker compose down                             # stop (volume keeps data)
 docker compose down -v                          # nuke everything (data included)
 ```
 
-To upgrade: `git pull && docker compose up -d --build` — the named volume keeps your sessions, vault, skills, and tunnel binary across image rebuilds.
+To upgrade: `git pull && docker compose up -d --build` — the named volume keeps your sessions, vault, and skills across image rebuilds.
 
 ### Manual Install
 
@@ -1348,7 +1314,7 @@ uv run nexus daemon uninstall --user
 
 #### Desktop Apps (macOS / Windows)
 
-Prebuilt bundles for **macOS** (`Nexus.app`, menu bar) and **Windows** (`Nexus.exe`, system tray) are produced by `packaging/build.sh` and `packaging/build.ps1` respectively. Both bundle a private CPython + the UI + pre-downloaded models, always bind to `127.0.0.1`, and expose the same menu actions (Open / Restart / Show Access Token / Logs / Quit). Remote access goes through `nexus tunnel`. See `packaging/windows/README.md` for Windows-specific build notes; releases are produced automatically by `.github/workflows/release.yml`.
+Prebuilt bundles for **macOS** (`Nexus.app`, menu bar) and **Windows** (`Nexus.exe`, system tray) are produced by `packaging/build.sh` and `packaging/build.ps1` respectively. Both bundle a private CPython + the UI + pre-downloaded models, always bind to `127.0.0.1`, and expose the same menu actions (Open / Restart / Show Access Token / Logs / Quit). Remote access goes through the tailnet bind + pairing token (see [Remote Access](#remote-access-tailnet-bind)). See `packaging/windows/README.md` for Windows-specific build notes; releases are produced automatically by `.github/workflows/release.yml`.
 
 #### Manual Server + UI
 
@@ -1386,20 +1352,16 @@ nexus daemon install [--user|--system]
 nexus daemon uninstall [--user|--system]
 ```
 
-The listener always binds to `127.0.0.1`. To expose remotely, use `nexus tunnel start` (or any local-client tunnel like tailscale / ssh `-L`).
+The listener always binds to `127.0.0.1`. To expose remotely, use the tailnet bind (`nexus serve --bind tailscale` or `[server] bind = "tailscale"` in config).
 
-### Tunnel (Public Sharing)
+### Pairing (Native iOS Client)
 
 ```bash
-nexus tunnel start                            # opens tunnel, prints URL + access code + QR
-nexus tunnel status
-nexus tunnel stop
-nexus tunnel install                          # (optional) pre-download cloudflared binary
+nexus pair                                     # print pairing QR + client token
+nexus pair --rotate                            # revoke + re-mint the pairing token
 ```
 
-Uses Cloudflare Quick Tunnel (via the `cloudflared` binary, auto-downloaded on first use). No signup, no authtoken, no account.
-
-The phone navigates to the URL, the SPA detects the missing cookie, shows a login form. The user types the 8-character access code → server seats an HttpOnly cookie → app loads. The code is the credential; the URL alone is harmless.
+Mints `~/.nexus/client_token`, which paired native clients send as `Authorization: Bearer` over the tailnet bind. See the [iOS Client](#ios-client-tailnet) section for the full flow.
 
 ### Chrome (Side Panel Extension)
 
@@ -1473,7 +1435,6 @@ A user message that starts with `/` is intercepted before the LLM call and handl
 | `/sessions/{sid}` | GET / PATCH / DELETE | CRUD |
 | `/sessions/{sid}/export` | GET | Markdown |
 | `/sessions/{sid}/to-vault` | POST | Save (raw or summarized) |
-| `/sessions/{sid}/share` | POST | Mint read-only share token |
 | `/sessions/{sid}/compact` | POST | LLM-summarize older turns |
 | `/sessions/{sid}/truncate` | POST | Drop tail |
 | `/sessions/{sid}/usage` | GET | Token / cost breakdown |
@@ -1481,7 +1442,6 @@ A user message that starts with `/` is intercepted before the LLM call and handl
 | `/sessions/{sid}/messages/{seq}/pin` | POST | Bookmark a turn |
 | `/sessions/{sid}/messages/{seq}/feedback` | POST | Thumbs up/down |
 | `/sessions/import` | POST | Import markdown |
-| `/share/{token}` | GET | Public read-only view |
 | `/pins` | GET | All bookmarked turns |
 
 ### Vault
@@ -1554,16 +1514,16 @@ A user message that starts with `/` is intercepted before the LLM call and handl
 | `/cookies` | GET | List stored cookie domains |
 | `/cookies/{domain}` | DELETE | Remove cookies for a domain |
 
-### Tunnel & Notifications
+### Notifications & Pairing
 
 | Route | Method | Description |
 |---|---|---|
-| `/tunnel/start` / `/stop` / `/status` | POST / GET | Tunnel lifecycle |
-| `/tunnel/install` | POST | Pre-download cloudflared binary |
 | `/vapid-public-key` | GET | Web Push public key |
 | `/subscribe` | POST | Register push subscription |
 | `/notifications/events` / `/pending` / `/history` | GET | Push channel state |
 | `/transcribe` | POST | Audio → text |
+| `/pair` | GET | Mint pairing QR + client token (loopback only) |
+| `/pair/rotate` | POST | Revoke + re-mint the pairing token |
 
 ### Config / Models / Settings
 
@@ -1836,7 +1796,7 @@ export NEXUS_LLM_MODEL="gpt-4o"
 ├── config.toml          # Main configuration
 ├── secrets.toml         # API keys (0600)
 ├── settings.json        # UI preferences (YOLO mode, theme)
-├── sessions.sqlite      # Sessions + messages + FTS + pins + feedback + share tokens
+├── sessions.sqlite      # Sessions + messages + FTS + pins + feedback
 ├── vault/               # Markdown knowledge base
 │   └── <folder>/.nexus-graph/   # Per-folder ontology-isolated graph (when opened)
 ├── vault_index.sqlite   # FTS5 search index

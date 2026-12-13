@@ -1,16 +1,17 @@
 """Nexus CLI — ``nexus browser``: managed-browser status and NBIE metrics.
 
-Talks to the running server over loopback (same pattern as tunnel_cmd /
-pair_cmd): ``GET /browser/nbie-report`` aggregates the in-process NBIE
-telemetry ring buffer — per-level inspection counts and the read
-cache-hit rate — so you can see whether agents actually work text-first.
+Talks to the running server over loopback (see cli/common.py, the same
+pattern as pair_cmd): ``GET /browser/nbie-report`` aggregates the
+in-process NBIE telemetry ring buffer — per-level inspection counts and
+the read cache-hit rate — so you can see whether agents actually work
+text-first.
 """
 
 from __future__ import annotations
 
 import typer
 
-from .tunnel_cmd import _request
+from .common import _request
 
 browser_app = typer.Typer(help="Managed-browser status and NBIE perception metrics.")
 

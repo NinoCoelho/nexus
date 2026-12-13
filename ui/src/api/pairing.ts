@@ -9,7 +9,7 @@ export interface PairingInfo {
   host: string;
   port: number;
   url: string;
-  /** Long-lived bearer token — loopback-only response, never tunnel-served. */
+  /** Long-lived bearer token — loopback-only response, single-owner server. */
   token: string;
   /** `nexus://pair?...` URL encoded by the QR code. */
   deep_link: string;

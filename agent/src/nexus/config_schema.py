@@ -570,8 +570,7 @@ class ServerConfig(BaseModel):
 
     ``bind`` selects where uvicorn listens:
 
-    * ``"loopback"`` (default) — 127.0.0.1 only; remote access via tunnels,
-      exactly the pre-existing security model.
+    * ``"loopback"`` (default) — 127.0.0.1 only; no remote access.
     * ``"tailscale"`` — the machine's Tailscale IPv4 (100.64.0.0/10) only.
       Unreachable from the LAN/public internet; tailnet devices must still
       present the pairing token (``~/.nexus/client_token``, see pairing.py).

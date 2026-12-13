@@ -1,6 +1,6 @@
 """Nexus CLI — pair command: native-app pairing QR.
 
-Talks to the running server over loopback (same pattern as tunnel_cmd):
+Talks to the running server over loopback (see cli/common.py):
 ``GET /pair`` mints/returns the pairing descriptor, ``POST /pair/rotate``
 revokes paired devices. Prints the deep-link QR for the native iOS client
 plus the details for manual entry.
@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import typer
 
-from .tunnel_cmd import _print_qr, _request
+from .common import _print_qr, _request
 
 
 def _print_payload(p: dict) -> None:
