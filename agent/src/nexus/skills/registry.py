@@ -69,11 +69,21 @@ class SkillRegistry:
         if seeded is None:
             seeded = {child.name for child in self._dir.iterdir() if child.is_dir()}
 
+        # NEXUS_SKILLS_SEED_ONLY="a,b,c" — semeia só as builtin listadas
+        # (deployments enxutos; unset = todas, comportamento padrão).
+        seed_only = os.environ.get("NEXUS_SKILLS_SEED_ONLY", "")
+        allowed: set[str] | None = None
+        if seed_only.strip():
+            allowed = {s.strip() for s in seed_only.split(",") if s.strip()}
+            log.info("builtin seed filter: %d skill(s) allowed", len(allowed))
+
         changed = False
         for child in bundled.iterdir():
             if not (child / "SKILL.md").is_file():
                 continue
             name = child.name
+            if allowed is not None and name not in allowed:
+                continue
             if name in seeded:
                 continue
             dest = self._dir / name
